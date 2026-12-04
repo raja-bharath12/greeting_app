@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
 export const api = axios.create({
   baseURL: API_BASE,
@@ -95,6 +95,10 @@ export const wishoraApi = {
   getReminders: () => api.get('/api/reminders').then((r) => r.data),
   createReminder: (payload) => api.post('/api/reminders', payload).then((r) => r.data),
   deleteReminder: (id) => api.delete(`/api/reminders/${id}`).then((r) => r.data),
+
+  getNotifications: () => api.get('/api/notifications').then((r) => r.data),
+  markNotificationsRead: (greetingId = null) =>
+    api.post('/api/notifications/mark-read', greetingId ? { greetingId } : {}).then((r) => r.data),
 
   adminOverview: () => api.get('/api/admin/overview').then((r) => r.data),
   adminUsers: () => api.get('/api/admin/users').then((r) => r.data),

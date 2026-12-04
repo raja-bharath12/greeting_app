@@ -333,6 +333,86 @@ class WishoraApiTests {
                 .andExpect(jsonPath("$.token").isNotEmpty());
     }
 
+    @Test
+    void realTimeNotificationsInboxAndMarkReadWork() throws Exception {
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().is4xxClientError());
+
+        mockMvc.perform(get("/api/notifications/stream"))
+                .andExpect(status().is4xxClientError());
+
+        MvcResult reg = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Notify Sender\",\"email\":\"notify.sender@example.com\",\"password\":\"StrongPass123!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = objectMapper.readTree(reg.getResponse().getContentAsString()).get("token").asText();
+
+        MvcResult g1Res = mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"Aarav\",\"senderName\":\"Notify Sender\",\"message\":\"Happy Birthday Aarav!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long greeting1Id = objectMapper.readTree(g1Res.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/greetings/" + greeting1Id + "/publish")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPublic\":true,\"customSlug\":\"notify-a-2026\"}"))
+                .andExpect(status().isOk());
+
+        MvcResult g2Res = mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"Meera\",\"senderName\":\"Notify Sender\",\"message\":\"Celebrate together!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long greeting2Id = objectMapper.readTree(g2Res.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/greetings/" + greeting2Id + "/publish")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPublic\":true,\"customSlug\":\"notify-b-2026\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/public/greetings/notify-a-2026/reactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emoji\":\"🎉\",\"reactorName\":\"Aarav\",\"replyMessage\":\"So thoughtful, thank you!\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/public/greetings/notify-b-2026/rsvp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"guestName\":\"Meera\",\"attending\":\"YES\",\"guestCount\":3,\"note\":\"Coming with family!\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/notifications")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(2))
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andExpect(jsonPath("$.items[0].seenBySender").value(false))
+                .andExpect(jsonPath("$.items[1].seenBySender").value(false));
+
+        mockMvc.perform(post("/api/notifications/mark-read")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"greetingId\":" + greeting1Id + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(1));
+
+        mockMvc.perform(post("/api/notifications/mark-read")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(0));
+
+        mockMvc.perform(get("/api/notifications/stream")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
     private String buildMediaJson(int count) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < count; i++) {

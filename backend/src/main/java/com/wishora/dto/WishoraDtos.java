@@ -256,4 +256,30 @@ public class WishoraDtos {
             long totalUsers, long totalGreetings, long totalThemes, long totalOccasions,
             long totalJobs, long totalPayments, Map<String, Object> integrationModes
     ) {}
+
+    public record NotificationItemDto(
+            String eventId,
+            String type,
+            Long itemId,
+            Long greetingId,
+            String slug,
+            String recipientName,
+            String occasionName,
+            String senderName,
+            String emoji,
+            String message,
+            String attending,
+            Integer guestCount,
+            boolean seenBySender,
+            Instant createdAt
+    ) {}
+
+    public record NotificationInboxDto(
+            long unreadCount,
+            List<NotificationItemDto> items
+    ) {}
+
+    public record MarkNotificationsReadRequest(
+            Long greetingId
+    ) {}
 }

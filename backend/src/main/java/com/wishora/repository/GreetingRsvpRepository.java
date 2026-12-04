@@ -2,9 +2,47 @@ package com.wishora.repository;
 
 import com.wishora.entity.GreetingRsvp;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface GreetingRsvpRepository extends JpaRepository<GreetingRsvp, Long> {
     List<GreetingRsvp> findByGreetingIdOrderByCreatedAtDesc(Long greetingId);
     void deleteByGreetingId(Long greetingId);
+
+    @Query("""
+            SELECT r FROM GreetingRsvp r
+            JOIN FETCH r.greeting g
+            LEFT JOIN FETCH g.occasion
+            WHERE g.user.id = :userId
+            ORDER BY r.createdAt DESC
+            """)
+    List<GreetingRsvp> findAllForOwnerOrderByCreatedAtDesc(@Param("userId") Long userId);
+
+    @Query("SELECT COUNT(r) FROM GreetingRsvp r WHERE r.greeting.user.id = :userId AND r.seenBySender = false")
+    long countUnreadForOwner(@Param("userId") Long userId);
+
+    @Modifying
+    @Query("""
+            UPDATE GreetingRsvp r
+            SET r.seenBySender = true
+            WHERE r.greeting.id IN (
+                SELECT g.id FROM Greeting g WHERE g.user.id = :userId
+            )
+            AND (r.seenBySender IS NULL OR r.seenBySender = false)
+            """)
+    int markAllReadForOwner(@Param("userId") Long userId);
+
+    @Modifying
+    @Query("""
+            UPDATE GreetingRsvp r
+            SET r.seenBySender = true
+            WHERE r.greeting.id = :greetingId
+            AND r.greeting.id IN (
+                SELECT g.id FROM Greeting g WHERE g.user.id = :userId
+            )
+            AND (r.seenBySender IS NULL OR r.seenBySender = false)
+            """)
+    int markAllReadForOwnerAndGreeting(@Param("userId") Long userId, @Param("greetingId") Long greetingId);
 }

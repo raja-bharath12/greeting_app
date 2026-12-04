@@ -2,9 +2,11 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar/Navbar';
 import Footer from './components/Footer/Footer';
+import NotificationCenter from './components/Notifications/RepliesInboxModal';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { GreetingDraftProvider } from './contexts/GreetingDraftContext';
+import { NotificationProvider } from './contexts/NotificationContext';
 
 const HomePage = lazy(() => import('./pages/Home/HomePage'));
 const OccasionsPage = lazy(() => import('./pages/Occasions/OccasionsPage'));
@@ -67,6 +69,7 @@ function AppShell() {
         </Suspense>
       </main>
       {!isRecipientView && !isAuthView && <Footer />}
+      <NotificationCenter />
     </div>
   );
 }
@@ -77,7 +80,9 @@ export default function App() {
       <AuthProvider>
         <GreetingDraftProvider>
           <BrowserRouter>
-            <AppShell />
+            <NotificationProvider>
+              <AppShell />
+            </NotificationProvider>
           </BrowserRouter>
         </GreetingDraftProvider>
       </AuthProvider>

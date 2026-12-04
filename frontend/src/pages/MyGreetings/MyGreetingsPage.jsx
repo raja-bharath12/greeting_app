@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, ExternalLink, Trash2, Edit3, Ban, Plus, Sparkles, MessageCircleHeart, Copy, Check, Users } from 'lucide-react';
+import { Eye, ExternalLink, Trash2, Edit3, Ban, Plus, Sparkles, MessageCircleHeart, Copy, Check, Users, Bell } from 'lucide-react';
 import { wishoraApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 
 export default function MyGreetingsPage() {
   const { user } = useAuth();
   const { updateDraft } = useGreetingDraft();
+  const { items: notificationItems, unreadCount, openInbox, lastLiveEventAt } = useNotifications();
   const [greetings, setGreetings] = useState([]);
   const [recentLinks, setRecentLinks] = useState([]);
   const [copiedSlug, setCopiedSlug] = useState('');
@@ -33,6 +35,12 @@ export default function MyGreetingsPage() {
     if (user) load();
     else setLoading(false);
   }, [user]);
+
+  useEffect(() => {
+    if (user && lastLiveEventAt > 0) {
+      wishoraApi.getMyGreetings().then(setGreetings).catch(() => {});
+    }
+  }, [user, lastLiveEventAt]);
 
   const copyShareUrl = async (slug) => {
     const url = `${window.location.origin}/g/${slug}`;
@@ -152,6 +160,19 @@ export default function MyGreetingsPage() {
           <h1 className="mt-1 font-serif text-3xl font-bold">My Greetings</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openInbox(null)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/10 px-4 py-2.5 text-xs font-semibold text-amber-600 dark:text-amber-300 hover:bg-amber-400/20 transition"
+          >
+            <Bell className="h-4 w-4" />
+            Replies Inbox
+            {unreadCount > 0 && (
+              <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {unreadCount}
+              </span>
+            )}
+          </button>
           <Link
             to="/account"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2.5 text-xs font-semibold hover:bg-white/10"
@@ -179,14 +200,23 @@ export default function MyGreetingsPage() {
         </div>
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {greetings.map((g) => (
+          {greetings.map((g) => {
+            const unreadForCard = notificationItems.filter((n) => n.greetingId === g.id && !n.seenBySender).length;
+            return (
             <div key={g.id} className="glass-panel rounded-3xl p-5 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="rounded-full bg-amber-400/15 px-2.5 py-0.5 font-semibold text-amber-400">
                     {g.occasionName}
                   </span>
-                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px]">{g.status}</span>
+                  <div className="flex items-center gap-1.5">
+                    {unreadForCard > 0 && (
+                      <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                        {unreadForCard} new
+                      </span>
+                    )}
+                    <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px]">{g.status}</span>
+                  </div>
                 </div>
                 <h3 className="mt-3 font-serif text-xl font-bold">For {g.recipientName}</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -196,27 +226,41 @@ export default function MyGreetingsPage() {
                 <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 line-clamp-2">{g.message}</p>
 
                 {g.reactions && g.reactions.length > 0 && (
-                  <div className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 p-2.5 text-xs space-y-1">
-                    <p className="inline-flex items-center gap-1 font-semibold text-rose-300">
-                      <MessageCircleHeart className="h-3.5 w-3.5" /> {g.reactions.length} Recipient Reaction(s)
-                    </p>
+                  <button
+                    type="button"
+                    onClick={() => openInbox(g.id)}
+                    className="mt-3 w-full text-left rounded-xl border border-rose-400/25 bg-rose-500/10 p-2.5 text-xs space-y-1 hover:bg-rose-500/15 transition"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="inline-flex items-center gap-1 font-semibold text-rose-500 dark:text-rose-300">
+                        <MessageCircleHeart className="h-3.5 w-3.5" /> {g.reactions.length} Recipient Reaction(s)
+                      </p>
+                      <span className="text-[11px] font-semibold text-amber-500 dark:text-amber-300">View all →</span>
+                    </div>
                     <p className="truncate opacity-85">
                       {g.reactions[0].emoji} {g.reactions[0].reactorName}: {g.reactions[0].replyMessage || 'Sent a reaction'}
                     </p>
-                  </div>
+                  </button>
                 )}
 
                 {g.rsvps && g.rsvps.length > 0 && (
-                  <div className="mt-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-2.5 text-xs space-y-1">
-                    <p className="inline-flex items-center gap-1 font-semibold text-emerald-300">
-                      <Users className="h-3.5 w-3.5" />{' '}
-                      {g.rsvps.filter((r) => r.attending === 'YES').reduce((s, r) => s + (r.guestCount || 1), 0)}{' '}
-                      Confirmed Guest(s) ({g.rsvps.length} RSVPs)
-                    </p>
+                  <button
+                    type="button"
+                    onClick={() => openInbox(g.id)}
+                    className="mt-2 w-full text-left rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-2.5 text-xs space-y-1 hover:bg-emerald-500/15 transition"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-300">
+                        <Users className="h-3.5 w-3.5" />{' '}
+                        {g.rsvps.filter((r) => r.attending === 'YES').reduce((s, r) => s + (r.guestCount || 1), 0)}{' '}
+                        Confirmed Guest(s) ({g.rsvps.length} RSVPs)
+                      </p>
+                      <span className="text-[11px] font-semibold text-amber-500 dark:text-amber-300">View all →</span>
+                    </div>
                     <p className="truncate opacity-85">
                       Latest: {g.rsvps[0].guestName} ({g.rsvps[0].attending})
                     </p>
-                  </div>
+                  </button>
                 )}
               </div>
 
@@ -250,6 +294,14 @@ export default function MyGreetingsPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => openInbox(g.id)}
+                    className="rounded-xl border border-amber-400/30 px-2.5 py-2 text-xs font-semibold text-amber-500 dark:text-amber-300 hover:bg-amber-400/10"
+                    title="Open replies & RSVPs for this greeting"
+                  >
+                    <Bell className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleEdit(g)}
                     className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 py-2 text-xs font-semibold hover:bg-white/10"
                   >
@@ -276,7 +328,8 @@ export default function MyGreetingsPage() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

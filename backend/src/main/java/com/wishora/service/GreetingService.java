@@ -37,6 +37,7 @@ public class GreetingService {
     private final GenerationJobRepository jobRepository;
     private final PasswordEncoder passwordEncoder;
     private final WishoraProperties properties;
+    private final NotificationService notificationService;
 
     public GreetingService(
             GreetingRepository greetingRepository,
@@ -51,7 +52,8 @@ public class GreetingService {
             GeneratedVideoRepository videoRepository,
             GenerationJobRepository jobRepository,
             PasswordEncoder passwordEncoder,
-            WishoraProperties properties
+            WishoraProperties properties,
+            NotificationService notificationService
     ) {
         this.greetingRepository = greetingRepository;
         this.mediaRepository = mediaRepository;
@@ -66,6 +68,7 @@ public class GreetingService {
         this.jobRepository = jobRepository;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -197,7 +200,9 @@ public class GreetingService {
         reaction.setReplyMessage(req.replyMessage() != null && !req.replyMessage().isBlank()
                 ? req.replyMessage().trim()
                 : null);
+        reaction.setSeenBySender(false);
         reaction = reactionRepository.save(reaction);
+        notificationService.publishReaction(link.getGreeting(), link.getSlug(), reaction);
         return toReactionDto(reaction);
     }
 
@@ -218,7 +223,9 @@ public class GreetingService {
         rsvp.setAttending(status);
         rsvp.setGuestCount(req.guestCount() != null && req.guestCount() > 0 ? Math.min(req.guestCount(), 25) : 1);
         rsvp.setNote(req.note() != null && !req.note().isBlank() ? req.note().trim() : null);
+        rsvp.setSeenBySender(false);
         rsvp = rsvpRepository.save(rsvp);
+        notificationService.publishRsvp(link.getGreeting(), link.getSlug(), rsvp);
         return toRsvpDto(rsvp);
     }
 
@@ -293,7 +300,7 @@ public class GreetingService {
         String videoUrl = videoRepository.findTopByGreetingIdOrderByCreatedAtDesc(g.getId())
                 .map(GeneratedVideo::getVideoUrl)
                 .orElse(null);
-        List<GreetingReactionDto> reactions = reactionRepository.findTop30ByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
+        List<GreetingReactionDto> reactions = reactionRepository.findByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
                 .map(this::toReactionDto)
                 .toList();
         List<GreetingRsvpDto> rsvps = rsvpRepository.findByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
@@ -465,7 +472,7 @@ public class GreetingService {
         String videoUrl = videoRepository.findTopByGreetingIdOrderByCreatedAtDesc(g.getId())
                 .map(GeneratedVideo::getVideoUrl)
                 .orElse(null);
-        List<GreetingReactionDto> reactions = reactionRepository.findTop30ByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
+        List<GreetingReactionDto> reactions = reactionRepository.findByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
                 .map(this::toReactionDto)
                 .toList();
         List<GreetingRsvpDto> rsvps = rsvpRepository.findByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()

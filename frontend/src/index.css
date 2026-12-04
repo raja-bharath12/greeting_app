@@ -45,3 +45,14 @@
 .gradient-text-light {
   @apply bg-gradient-to-r from-amber-600 via-rose-600 to-amber-500 bg-clip-text text-transparent;
 }
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

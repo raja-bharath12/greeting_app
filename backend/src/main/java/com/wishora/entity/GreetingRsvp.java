@@ -28,6 +28,9 @@ public class GreetingRsvp {
     @Column(columnDefinition = "TEXT")
     private String note;
 
+    @Column(name = "seen_by_sender")
+    private Boolean seenBySender = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -43,6 +46,8 @@ public class GreetingRsvp {
     public void setGuestCount(Integer guestCount) { this.guestCount = guestCount; }
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }
+    public Boolean getSeenBySender() { return seenBySender; }
+    public void setSeenBySender(Boolean seenBySender) { this.seenBySender = seenBySender; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }

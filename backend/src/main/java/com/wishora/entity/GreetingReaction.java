@@ -25,6 +25,9 @@ public class GreetingReaction {
     @Column(name = "reply_message", columnDefinition = "TEXT")
     private String replyMessage;
 
+    @Column(name = "seen_by_sender")
+    private Boolean seenBySender = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -38,6 +41,8 @@ public class GreetingReaction {
     public void setReactorName(String reactorName) { this.reactorName = reactorName; }
     public String getReplyMessage() { return replyMessage; }
     public void setReplyMessage(String replyMessage) { this.replyMessage = replyMessage; }
+    public Boolean getSeenBySender() { return seenBySender; }
+    public void setSeenBySender(Boolean seenBySender) { this.seenBySender = seenBySender; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }
