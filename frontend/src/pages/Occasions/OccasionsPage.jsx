@@ -23,7 +23,7 @@ export default function OccasionsPage() {
   const filtered = category === 'All' ? occasions : occasions.filter((o) => o.category === category);
 
   const handleSelect = (occ) => {
-    updateDraft({ occasionId: occ.id, occasionSlug: occ.slug, occasionName: occ.name });
+    updateDraft({ occasionId: occ.id, occasionSlug: occ.slug, occasionName: occ.name }, { step: 1, unlockStep: 2 });
     navigate(`/themes?occasionId=${occ.id}`);
   };
 

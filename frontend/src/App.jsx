@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useRef } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import Navbar from './components/Navbar/Navbar';
 import Footer from './components/Footer/Footer';
 import NotificationCenter from './components/Notifications/RepliesInboxModal';
@@ -41,6 +41,92 @@ function RequireAuth({ children }) {
   return children;
 }
 
+function ScrollManager() {
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const prevRef = useRef({ key: location.key, pathname: location.pathname });
+  const positionsRef = useRef(null);
+  const restoringRef = useRef(false);
+
+  if (positionsRef.current === null) {
+    try {
+      positionsRef.current = JSON.parse(sessionStorage.getItem('wishora_scroll_map') || '{}');
+    } catch {
+      positionsRef.current = {};
+    }
+  }
+
+  useEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+  }, []);
+
+  useEffect(() => {
+    const saveCurrent = () => {
+      if (restoringRef.current) return;
+      positionsRef.current[prevRef.current.key || location.key] = window.scrollY;
+      try {
+        const entries = Object.entries(positionsRef.current).slice(-40);
+        positionsRef.current = Object.fromEntries(entries);
+        sessionStorage.setItem('wishora_scroll_map', JSON.stringify(positionsRef.current));
+      } catch {
+        // Ignore quota errors
+      }
+    };
+
+    window.addEventListener('scroll', saveCurrent, { passive: true });
+    return () => window.removeEventListener('scroll', saveCurrent);
+  }, [location.key]);
+
+  useEffect(() => {
+    const prev = prevRef.current;
+    const samePathname = prev.pathname === location.pathname;
+    prevRef.current = { key: location.key, pathname: location.pathname };
+
+    // When only search params change on the same page (e.g., ?step= in /customize), let page handle step scroll.
+    if (samePathname) {
+      return undefined;
+    }
+
+    if (navigationType === 'POP') {
+      const targetY = positionsRef.current[location.key] ?? 0;
+      if (targetY <= 0) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return undefined;
+      }
+
+      restoringRef.current = true;
+      let attempts = 0;
+      let timer = null;
+
+      const tryRestore = () => {
+        attempts += 1;
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+        const canReach = document.documentElement.scrollHeight >= targetY + window.innerHeight * 0.35;
+        if (canReach || attempts >= 12) {
+          setTimeout(() => {
+            restoringRef.current = false;
+          }, 80);
+          return;
+        }
+        timer = setTimeout(() => requestAnimationFrame(tryRestore), 50);
+      };
+
+      requestAnimationFrame(tryRestore);
+      return () => {
+        if (timer) clearTimeout(timer);
+        restoringRef.current = false;
+      };
+    }
+
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    return undefined;
+  }, [location.key, location.pathname, navigationType]);
+
+  return null;
+}
+
 function AppShell() {
   const location = useLocation();
   const isRecipientView = location.pathname.startsWith('/g/');
@@ -80,6 +166,7 @@ export default function App() {
       <AuthProvider>
         <GreetingDraftProvider>
           <BrowserRouter>
+            <ScrollManager />
             <NotificationProvider>
               <AppShell />
             </NotificationProvider>

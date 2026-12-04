@@ -10,12 +10,17 @@ import com.wishora.repository.*;
 import com.wishora.security.AuthenticatedUser;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class GreetingService {
@@ -38,6 +43,8 @@ public class GreetingService {
     private final PasswordEncoder passwordEncoder;
     private final WishoraProperties properties;
     private final NotificationService notificationService;
+    private final StorageService storageService;
+    private final PlatformTransactionManager transactionManager;
 
     public GreetingService(
             GreetingRepository greetingRepository,
@@ -53,7 +60,9 @@ public class GreetingService {
             GenerationJobRepository jobRepository,
             PasswordEncoder passwordEncoder,
             WishoraProperties properties,
-            NotificationService notificationService
+            NotificationService notificationService,
+            StorageService storageService,
+            PlatformTransactionManager transactionManager
     ) {
         this.greetingRepository = greetingRepository;
         this.mediaRepository = mediaRepository;
@@ -69,6 +78,8 @@ public class GreetingService {
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
         this.notificationService = notificationService;
+        this.storageService = storageService;
+        this.transactionManager = transactionManager;
     }
 
     @Transactional
@@ -175,6 +186,58 @@ public class GreetingService {
         Greeting g = greetingRepository.findById(greetingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));
         assertCanAccessOwnedGreeting(g, principal, "delete");
+        purgeGreetingAndAssets(g);
+    }
+
+    @Transactional
+    public int purgeExpiredLinks() {
+        Instant now = Instant.now();
+        List<SharedLink> expiredLinks = sharedLinkRepository.findExpiredLinks(now);
+        if (expiredLinks.isEmpty()) {
+            return 0;
+        }
+        Set<Long> greetingIds = expiredLinks.stream()
+                .map(l -> l.getGreeting().getId())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        int purged = 0;
+        for (Long greetingId : greetingIds) {
+            Optional<Greeting> greetingOpt = greetingRepository.findById(greetingId);
+            if (greetingOpt.isEmpty()) {
+                continue;
+            }
+            boolean hasActiveLink = sharedLinkRepository.findTopByGreetingIdOrderByCreatedAtDesc(greetingId)
+                    .map(latest -> latest.getExpiresAt() == null || !latest.getExpiresAt().isBefore(now))
+                    .orElse(false);
+            if (!hasActiveLink) {
+                purgeGreetingAndAssets(greetingOpt.get());
+                purged++;
+            }
+        }
+        return purged;
+    }
+
+    public void purgeGreetingNow(Long greetingId) {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tx.executeWithoutResult(status ->
+                greetingRepository.findById(greetingId).ifPresent(this::purgeGreetingAndAssets)
+        );
+    }
+
+    private void purgeGreetingAndAssets(Greeting g) {
+        Long greetingId = g.getId();
+        List<String> assetsToDelete = new ArrayList<>();
+        mediaRepository.findByGreetingIdOrderBySortOrderAsc(greetingId).forEach(m -> {
+            if (m.getStorageKey() != null) assetsToDelete.add(m.getStorageKey());
+            if (m.getMediaUrl() != null) assetsToDelete.add(m.getMediaUrl());
+        });
+        if (g.getCustomMusicUrl() != null) assetsToDelete.add(g.getCustomMusicUrl());
+        if (g.getCustomVoiceUrl() != null) assetsToDelete.add(g.getCustomVoiceUrl());
+        if (g.getVoiceAudioUrl() != null) assetsToDelete.add(g.getVoiceAudioUrl());
+        videoRepository.findByGreetingIdOrderByCreatedAtDesc(greetingId).forEach(v -> {
+            if (v.getVideoUrl() != null) assetsToDelete.add(v.getVideoUrl());
+        });
+
         rsvpRepository.deleteByGreetingId(greetingId);
         reactionRepository.deleteByGreetingId(greetingId);
         mediaRepository.deleteByGreetingId(greetingId);
@@ -182,6 +245,19 @@ public class GreetingService {
         videoRepository.deleteByGreetingId(greetingId);
         jobRepository.deleteByGreetingId(greetingId);
         greetingRepository.delete(g);
+
+        if (!assetsToDelete.isEmpty()) {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        storageService.deleteAll(assetsToDelete);
+                    }
+                });
+            } else {
+                storageService.deleteAll(assetsToDelete);
+            }
+        }
     }
 
     @Transactional
@@ -233,6 +309,13 @@ public class GreetingService {
     public PublicGreetingResponse peekMetadata(String slug) {
         SharedLink link = sharedLinkRepository.findBySlug(slug)
                 .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (Boolean.TRUE.equals(link.getRevoked())) {
+            throw new BadRequestException("This greeting link has been revoked by the sender.");
+        }
+        if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
+            purgeGreetingNow(link.getGreeting().getId());
+            throw new BadRequestException("This greeting link has expired and its data has been deleted.");
+        }
         Greeting g = link.getGreeting();
         return new PublicGreetingResponse(
                 slug, g.getStatus(),
@@ -256,7 +339,8 @@ public class GreetingService {
             throw new BadRequestException("This greeting link has been revoked by the sender.");
         }
         if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
-            throw new BadRequestException("This greeting link has expired.");
+            purgeGreetingNow(link.getGreeting().getId());
+            throw new BadRequestException("This greeting link has expired and its data has been deleted.");
         }
 
         Greeting g = link.getGreeting();

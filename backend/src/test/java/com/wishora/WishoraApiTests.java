@@ -496,6 +496,78 @@ class WishoraApiTests {
                 .andExpect(jsonPath("$.musicDurationSec").value(60.0));
     }
 
+    @Test
+    void expiredLinkPurgesGreetingDataPhotosAndCustomMusic() throws Exception {
+        MockMultipartFile photoFile = new MockMultipartFile(
+                "file", "expire-photo.jpg", "image/jpeg", "photo-bytes-123".getBytes()
+        );
+        MvcResult photoUpload = mockMvc.perform(multipart("/api/media/upload")
+                        .file(photoFile)
+                        .param("folder", "photos"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode photoJson = objectMapper.readTree(photoUpload.getResponse().getContentAsString());
+        String photoUrl = photoJson.get("url").asText();
+        String photoKey = photoJson.get("key").asText();
+
+        MockMultipartFile songFile = new MockMultipartFile(
+                "file", "expire-song.mp3", "audio/mpeg", "song-bytes-456".getBytes()
+        );
+        MvcResult songUpload = mockMvc.perform(multipart("/api/media/upload")
+                        .file(songFile)
+                        .param("folder", "music"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String songUrl = objectMapper.readTree(songUpload.getResponse().getContentAsString()).get("url").asText();
+
+        String createBody = """
+                {
+                  "occasionId": 1,
+                  "themeId": 1,
+                  "recipientName": "Temporary Recipient",
+                  "senderName": "Temporary Sender",
+                  "message": "This secret wish should self-destruct on expiry.",
+                  "customMusicUrl": "%s",
+                  "customMusicTitle": "Temp Song",
+                  "musicStartSec": 5.0,
+                  "musicDurationSec": 20.0,
+                  "media": [
+                    {
+                      "mediaType": "PHOTO",
+                      "mediaUrl": "%s",
+                      "storageKey": "%s",
+                      "sortOrder": 0
+                    }
+                  ]
+                }
+                """.formatted(songUrl, photoUrl, photoKey);
+
+        MvcResult created = mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isOk())
+                .andReturn();
+        long greetingId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/greetings/" + greetingId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPublic\":true,\"customSlug\":\"expire-purge-2026\",\"expiresAt\":\"2020-01-01T00:00:00Z\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get(photoUrl)).andExpect(status().isOk());
+        mockMvc.perform(get(songUrl)).andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/public/greetings/expire-purge-2026"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("expired")));
+
+        mockMvc.perform(get("/api/greetings/" + greetingId))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get(photoUrl)).andExpect(status().isNotFound());
+        mockMvc.perform(get(songUrl)).andExpect(status().isNotFound());
+    }
+
     private String buildMediaJson(int count) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < count; i++) {

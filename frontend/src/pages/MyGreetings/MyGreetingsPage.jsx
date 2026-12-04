@@ -144,6 +144,16 @@ export default function MyGreetingsPage() {
       stickersJson: g.stickersJson || '[]',
       eventConfigJson: g.eventConfigJson || '',
       giftConfigJson: g.giftConfigJson || '',
+      maxUnlockedStep: 7,
+      changedSteps: {
+        1: true,
+        2: Boolean(g.customThemeConfigJson || (g.stickersJson && g.stickersJson !== '[]')),
+        3: Boolean(g.recipientName && g.senderName),
+        4: Boolean(g.message && g.message.trim()),
+        5: Boolean(g.media && g.media.length > 0),
+        6: Boolean(g.customMusicUrl || g.musicAudioUrl || g.customVoiceUrl || g.voiceAudioUrl),
+        7: Boolean(g.status === 'PUBLISHED' || g.scheduledAt),
+      },
     });
     navigate('/customize');
   };

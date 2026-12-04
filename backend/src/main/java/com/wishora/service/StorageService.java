@@ -10,12 +10,15 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
 
@@ -108,6 +111,114 @@ public class StorageService {
             return new StoredAsset("/api/media/files/" + key, key, (long) bytes.length, contentType, "local-dev");
         } catch (IOException ex) {
             throw new RuntimeException("Failed to store bytes: " + ex.getMessage(), ex);
+        }
+    }
+
+    public void deleteAll(Collection<String> urlsOrKeys) {
+        if (urlsOrKeys == null || urlsOrKeys.isEmpty()) {
+            return;
+        }
+        urlsOrKeys.stream()
+                .filter(s -> s != null && !s.isBlank())
+                .distinct()
+                .forEach(this::deleteAsset);
+    }
+
+    public void deleteAsset(String urlOrKey) {
+        if (urlOrKey == null || urlOrKey.isBlank()) {
+            return;
+        }
+        String trimmed = urlOrKey.trim();
+        if (trimmed.contains("-dev-chime") || trimmed.startsWith("/assets/")) {
+            return;
+        }
+
+        if (trimmed.startsWith("/videos/")) {
+            deleteVideoFile(trimmed.substring("/videos/".length()));
+            return;
+        }
+
+        String key = extractManagedStorageKey(trimmed);
+        if (key == null || key.isBlank()) {
+            return;
+        }
+
+        if (properties.storage() != null && properties.storage().s3Enabled()) {
+            deleteFromS3(key);
+        }
+
+        try {
+            Path target = localRoot.resolve(key).normalize();
+            if (target.startsWith(localRoot)) {
+                Files.deleteIfExists(target);
+            }
+        } catch (Exception ex) {
+            log.warn("Failed to delete local asset {}: {}", key, ex.getMessage());
+        }
+    }
+
+    private void deleteVideoFile(String filename) {
+        try {
+            String videoDir = properties.video() != null && properties.video().outputDir() != null
+                    ? properties.video().outputDir() : "../video-engine/output";
+            Path videoRoot = Paths.get(videoDir).toAbsolutePath().normalize();
+            Path target = videoRoot.resolve(filename).normalize();
+            if (target.startsWith(videoRoot)) {
+                Files.deleteIfExists(target);
+            }
+        } catch (Exception ex) {
+            log.warn("Failed to delete video output {}: {}", filename, ex.getMessage());
+        }
+    }
+
+    private String extractManagedStorageKey(String trimmed) {
+        if (trimmed.startsWith("/api/media/files/")) {
+            return trimmed.substring("/api/media/files/".length());
+        }
+        if (trimmed.startsWith("/uploads/")) {
+            return trimmed.substring("/uploads/".length());
+        }
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            try {
+                URI uri = URI.create(trimmed);
+                String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+                String cfDomain = properties.storage() != null && properties.storage().cloudfrontDomain() != null
+                        ? properties.storage().cloudfrontDomain().toLowerCase() : "";
+                String bucket = properties.storage() != null && properties.storage().s3Bucket() != null
+                        ? properties.storage().s3Bucket().toLowerCase() : "";
+                boolean isManagedHost = (!cfDomain.isBlank() && host.equals(cfDomain))
+                        || (!bucket.isBlank() && host.startsWith(bucket + ".s3."));
+                if (isManagedHost && uri.getPath() != null) {
+                    String path = uri.getPath().startsWith("/") ? uri.getPath().substring(1) : uri.getPath();
+                    return path;
+                }
+            } catch (Exception ignored) {
+                return null;
+            }
+            return null;
+        }
+        if (!trimmed.startsWith("/") && trimmed.contains("/")) {
+            return trimmed;
+        }
+        return null;
+    }
+
+    private void deleteFromS3(String key) {
+        String region = properties.storage().awsRegion() != null ? properties.storage().awsRegion() : "ap-south-1";
+        String bucket = properties.storage().s3Bucket();
+        if (bucket == null || bucket.isBlank()) {
+            return;
+        }
+        try (S3Client s3 = S3Client.builder()
+                .region(Region.of(region))
+                .credentialsProvider(DefaultCredentialsProvider.create())
+                .build()) {
+            s3.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(key)
+                    .build());
+        } catch (Exception ex) {
+            log.warn("S3 delete failed for {}: {}", key, ex.getMessage());
         }
     }
 

@@ -71,7 +71,7 @@ export default function ThemesPage() {
       experienceType: theme.experienceType,
       surpriseRevealType: cfg.recommendedReveal || draft.surpriseRevealType,
       musicId: theme.recommendedMusicId || draft.musicId,
-    });
+    }, { step: 1, unlockStep: 2 });
     navigate('/customize');
   };
 

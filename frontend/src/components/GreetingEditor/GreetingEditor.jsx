@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Palette, Sliders, User, MessageSquare, Image as ImageIcon, Music, Sparkles,
-  Wand2, RefreshCw, Languages, Upload, ArrowUp, ArrowDown, Trash2,
+  Wand2, RefreshCw, Languages, Upload, ArrowUp, ArrowDown, Trash2, Lock,
   Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, RotateCcw, ShieldCheck, Volume2
 } from 'lucide-react';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
@@ -187,8 +188,23 @@ const STEPS = [
 ];
 
 export default function GreetingEditor() {
-  const { draft, updateDraft } = useGreetingDraft();
-  const [step, setStep] = useState(1);
+  const { draft, updateDraft, markStepChanged, unlockStep } = useGreetingDraft();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const maxUnlockedStep = Math.min(7, Math.max(1, Number(draft.maxUnlockedStep) || 1));
+  const rawRequestedStep = Math.min(7, Math.max(1, Number(searchParams.get('step')) || 1));
+  const step = Math.min(rawRequestedStep, maxUnlockedStep);
+  const stepScrollRef = useRef({});
+  const prevStepRef = useRef(step);
+  const restoringStepScrollRef = useRef(false);
+  const setStep = (nextOrUpdater) => {
+    const target = typeof nextOrUpdater === 'function' ? nextOrUpdater(step) : nextOrUpdater;
+    const bounded = Math.min(7, Math.max(1, Number(target) || 1));
+    stepScrollRef.current[step] = window.scrollY;
+    if (bounded > maxUnlockedStep) {
+      unlockStep(bounded);
+    }
+    setSearchParams({ step: String(bounded) });
+  };
   const [occasions, setOccasions] = useState([]);
   const [occasionThemes, setOccasionThemes] = useState([]);
   const [musicList, setMusicList] = useState([]);
@@ -258,9 +274,63 @@ export default function GreetingEditor() {
   const chapters = safeParseJsonArray(draft.chaptersJson, []);
   const stickers = safeParseJsonArray(draft.stickersJson, []);
 
-  const patchStudioConfig = (patch) => {
+  useEffect(() => {
+    const saveStepScroll = () => {
+      if (restoringStepScrollRef.current) return;
+      stepScrollRef.current[step] = window.scrollY;
+    };
+    window.addEventListener('scroll', saveStepScroll, { passive: true });
+    return () => window.removeEventListener('scroll', saveStepScroll);
+  }, [step]);
+
+  useEffect(() => {
+    const prev = prevStepRef.current;
+    if (prev === step) return;
+    prevStepRef.current = step;
+    if (step > prev) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    const savedY = stepScrollRef.current[step] ?? 0;
+    restoringStepScrollRef.current = true;
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: savedY, behavior: 'auto' });
+      setTimeout(() => {
+        restoringStepScrollRef.current = false;
+      }, 80);
+    });
+  }, [step]);
+
+  const goToStep = (targetStep) => {
+    const bounded = Math.min(7, Math.max(1, Number(targetStep) || 1));
+    if (bounded > maxUnlockedStep) {
+      setErrorMsg(`Please complete Step ${maxUnlockedStep} first using "Continue" before moving to Step ${bounded}.`);
+      return;
+    }
+    setErrorMsg('');
+    stepScrollRef.current[step] = window.scrollY;
+    setSearchParams({ step: String(bounded) });
+  };
+
+  const handleContinueStep = () => {
+    if (step === 3 && (!draft.recipientName.trim() || !draft.senderName.trim())) {
+      setErrorMsg('Please enter both Recipient Name and Your Name before continuing to Step 4.');
+      return;
+    }
+    if (step === 4 && !draft.message.trim()) {
+      setErrorMsg('Please write or AI-generate your greeting message before continuing to Step 5.');
+      return;
+    }
+    setErrorMsg('');
+    stepScrollRef.current[step] = window.scrollY;
+    const nextStep = Math.min(7, step + 1);
+    unlockStep(nextStep);
+    setSearchParams({ step: String(nextStep) });
+  };
+
+  const patchStudioConfig = (patch, targetStep = 5) => {
     const next = { ...effectiveCfg, ...patch };
-    updateDraft({ customThemeConfigJson: JSON.stringify(next) });
+    updateDraft({ customThemeConfigJson: JSON.stringify(next) }, { step: targetStep });
   };
 
   const handleSelectOccasionInStudio = async (occ) => {
@@ -268,7 +338,7 @@ export default function GreetingEditor() {
       occasionId: occ.id,
       occasionSlug: occ.slug,
       occasionName: occ.name,
-    });
+    }, { step: 1 });
     try {
       const list = await wishoraApi.getThemes({ occasionId: occ.id });
       setOccasionThemes(list);
@@ -296,7 +366,7 @@ export default function GreetingEditor() {
       musicId: theme.recommendedMusicId || draft.musicId,
       musicTitle: matchingTrack ? matchingTrack.title : draft.musicTitle,
       musicAudioUrl: matchingTrack ? matchingTrack.audioUrl : draft.musicAudioUrl,
-    });
+    }, { step: 1 });
     setStatusNote(`Applied "${theme.name}" theme with ${cfg.scene3d} 3D scene & ${cfg.cardStyle} frame.`);
   };
 
@@ -313,6 +383,7 @@ export default function GreetingEditor() {
         recipientName: draft.recipientName || 'Friend',
         senderName: draft.senderName || 'You',
       });
+      const addedMessage = !draft.message.trim() && Boolean(res.suggestedMessage);
       updateDraft({
         themeId: res.recommendedThemeId || draft.themeId,
         themeName: res.recommendedThemeName || draft.themeName,
@@ -321,7 +392,7 @@ export default function GreetingEditor() {
         surpriseRevealType: res.suggestedRevealType || draft.surpriseRevealType,
         message: draft.message.trim() ? draft.message : res.suggestedMessage,
         secretMessage: draft.secretMessage.trim() ? draft.secretMessage : res.suggestedSecretMessage,
-      });
+      }, { steps: addedMessage ? [1, 4] : [1] });
       setCaptionIdeas(res.captionIdeas || []);
       setStatusNote(
         `AI Studio matched "${res.recommendedThemeName}" + ${res.suggestedRevealType} reveal (${res.mode} mode).`
@@ -352,7 +423,7 @@ export default function GreetingEditor() {
         action,
         existingMessage: draft.message,
       });
-      updateDraft({ message: res.message });
+      updateDraft({ message: res.message }, { step: 4 });
       setStatusNote(`Generated via ${res.provider} (${res.mode} mode)`);
     } catch (err) {
       setErrorMsg(err?.response?.data?.message || 'AI message service is temporarily unavailable.');
@@ -380,7 +451,7 @@ export default function GreetingEditor() {
         voiceNarrationEnabled: true,
         voiceId: res.voiceId || activePreset.id,
         voiceAudioUrl: res.audioUrl,
-      });
+      }, { step: 6 });
       setStatusNote(res.note || `Narration ready (${res.provider})`);
     } catch (err) {
       setErrorMsg(err?.response?.data?.message || 'Could not generate voice narration.');
@@ -478,11 +549,11 @@ export default function GreetingEditor() {
         const file = new File([blob], `voice-${Date.now()}.webm`, { type: 'audio/webm' });
         try {
           const uploaded = await wishoraApi.uploadMedia(file, 'voice');
-          updateDraft({ customVoiceUrl: uploaded.url, voiceNarrationEnabled: true });
+          updateDraft({ customVoiceUrl: uploaded.url, voiceNarrationEnabled: true }, { step: 6 });
           setStatusNote('Personal voice recording attached.');
         } catch {
           const localUrl = URL.createObjectURL(blob);
-          updateDraft({ customVoiceUrl: localUrl, voiceNarrationEnabled: true });
+          updateDraft({ customVoiceUrl: localUrl, voiceNarrationEnabled: true }, { step: 6 });
           setStatusNote('Personal voice recorded locally.');
         }
       };
@@ -542,7 +613,7 @@ export default function GreetingEditor() {
           });
         }
       }
-      updateDraft((prev) => ({ ...prev, media: [...prev.media, ...uploadedItems] }));
+      updateDraft((prev) => ({ ...prev, media: [...prev.media, ...uploadedItems] }), { step: 5 });
     } finally {
       setUploading(false);
     }
@@ -553,21 +624,21 @@ export default function GreetingEditor() {
     const target = idx + dir;
     if (target < 0 || target >= next.length) return;
     [next[idx], next[target]] = [next[target], next[idx]];
-    updateDraft({ media: next.map((m, i) => ({ ...m, sortOrder: i })) });
+    updateDraft({ media: next.map((m, i) => ({ ...m, sortOrder: i })) }, { step: 5 });
   };
 
   const toggleSticker = (label) => {
     const next = stickers.includes(label)
       ? stickers.filter((s) => s !== label)
       : [...stickers, label];
-    updateDraft({ stickersJson: JSON.stringify(next) });
+    updateDraft({ stickersJson: JSON.stringify(next) }, { step: 3 });
   };
 
   const addCustomSticker = () => {
     const trimmed = customSticker.trim();
     if (!trimmed) return;
     if (!stickers.includes(trimmed)) {
-      updateDraft({ stickersJson: JSON.stringify([...stickers, trimmed]) });
+      updateDraft({ stickersJson: JSON.stringify([...stickers, trimmed]) }, { step: 3 });
     }
     setCustomSticker('');
   };
@@ -575,13 +646,13 @@ export default function GreetingEditor() {
   const addChapter = () => {
     if (!newChapter.title.trim() || !newChapter.note.trim()) return;
     const next = [...chapters, { ...newChapter }];
-    updateDraft({ chaptersJson: JSON.stringify(next) });
+    updateDraft({ chaptersJson: JSON.stringify(next) }, { step: 4 });
     setNewChapter({ title: '', date: '', note: '' });
   };
 
   const removeChapter = (idx) => {
     const next = chapters.filter((_, i) => i !== idx);
-    updateDraft({ chaptersJson: JSON.stringify(next) });
+    updateDraft({ chaptersJson: JSON.stringify(next) }, { step: 4 });
   };
 
   const applyTimeCapsulePreset = (type) => {
@@ -598,7 +669,7 @@ export default function GreetingEditor() {
     const localIso = new Date(target.getTime() - target.getTimezoneOffset() * 60000)
       .toISOString()
       .slice(0, 16);
-    updateDraft({ scheduledAt: localIso });
+    updateDraft({ scheduledAt: localIso }, { step: 7 });
     setStatusNote(`Scheduled Time-Capsule unlock for ${target.toLocaleString()}.`);
   };
 
@@ -654,7 +725,7 @@ export default function GreetingEditor() {
         ? await wishoraApi.updateGreeting(draft.id, payload)
         : await wishoraApi.createGreeting(payload);
 
-      updateDraft({ id: saved.id });
+      updateDraft({ id: saved.id }, { step: 7 });
 
       if (asDraftOnly) {
         setStatusNote('Draft saved to your account with custom theme design.');
@@ -732,35 +803,67 @@ export default function GreetingEditor() {
 
   return (
     <div className="space-y-6">
-      {/* Stepper (swipeable horizontal tabs on mobile, full grid on desktop) */}
-      <div className="flex gap-2 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-4 sm:overflow-visible lg:grid-cols-7">
-        {STEPS.map((s) => {
-          const Icon = s.icon;
-          const active = step === s.id;
-          const done = step > s.id;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setStep(s.id)}
-              className={`flex shrink-0 min-w-[144px] sm:min-w-0 snap-start items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
-                active
-                  ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
-                  : done
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
-                  : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/[0.03] text-slate-500'
-              }`}
-            >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/10 dark:bg-white/10">
-                {done ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wider opacity-70">Step {s.id}</p>
-                <p className="truncate text-[11px] font-semibold">{s.label}</p>
-              </div>
-            </button>
-          );
-        })}
+      {/* Stepper (sequential one-by-one progression; green only when modified) */}
+      <div className="space-y-2">
+        <div className="flex gap-2 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-4 sm:overflow-visible lg:grid-cols-7">
+          {STEPS.map((s) => {
+            const Icon = s.icon;
+            const active = step === s.id;
+            const changed = Boolean(draft.changedSteps?.[s.id]);
+            const locked = s.id > maxUnlockedStep;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => goToStep(s.id)}
+                title={
+                  locked
+                    ? `Complete Step ${maxUnlockedStep} first`
+                    : changed
+                    ? `Step ${s.id}: Customized`
+                    : `Step ${s.id}: Unchanged defaults`
+                }
+                className={`flex shrink-0 min-w-[144px] sm:min-w-0 snap-start items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
+                  active
+                    ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
+                    : changed
+                    ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
+                    : locked
+                    ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/40 dark:bg-white/[0.015] text-slate-400 opacity-55 cursor-not-allowed'
+                    : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
+                }`}
+              >
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/10 dark:bg-white/10">
+                  {locked ? (
+                    <Lock className="h-3.5 w-3.5" />
+                  ) : changed ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Icon className="h-3.5 w-3.5" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-wider opacity-70">Step {s.id}</p>
+                  <p className="truncate text-[11px] font-semibold">{s.label}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400 px-1">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-amber-400" /> Current Step
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" /> Changed (Green)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-slate-400" /> Unchanged Defaults
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Lock className="h-3 w-3" /> Complete Step {maxUnlockedStep} to unlock next
+          </span>
+        </div>
       </div>
 
       {errorMsg && (
@@ -884,9 +987,10 @@ export default function GreetingEditor() {
             <ThemeDesignerPanel
               baseConfigJson={draft.themeConfigJson}
               customConfigJson={draft.customThemeConfigJson}
-              onChangeCustomConfig={(json) => updateDraft({ customThemeConfigJson: json })}
+              onChangeCustomConfig={(json) => updateDraft({ customThemeConfigJson: json }, { step: 2 })}
               onReset={() => {
                 updateDraft({ customThemeConfigJson: '' });
+                markStepChanged(2, false);
                 setStatusNote('Reset visual styling back to the selected theme defaults.');
               }}
             />
@@ -909,7 +1013,7 @@ export default function GreetingEditor() {
                   </label>
                   <input
                     value={draft.recipientName}
-                    onChange={(e) => updateDraft({ recipientName: e.target.value })}
+                    onChange={(e) => updateDraft({ recipientName: e.target.value }, { step: 3 })}
                     placeholder="e.g., Rahul, Amma, Ananya"
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
                   />
@@ -921,7 +1025,7 @@ export default function GreetingEditor() {
                   </label>
                   <input
                     value={draft.senderName}
-                    onChange={(e) => updateDraft({ senderName: e.target.value })}
+                    onChange={(e) => updateDraft({ senderName: e.target.value }, { step: 3 })}
                     placeholder="e.g., Aarav"
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
                   />
@@ -933,7 +1037,7 @@ export default function GreetingEditor() {
                   </label>
                   <input
                     value={draft.relationship}
-                    onChange={(e) => updateDraft({ relationship: e.target.value })}
+                    onChange={(e) => updateDraft({ relationship: e.target.value }, { step: 3 })}
                     placeholder="Best Friend, Mother, Partner, Colleague"
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
                   />
@@ -950,7 +1054,7 @@ export default function GreetingEditor() {
                       updateDraft({
                         language: nextLang,
                         voiceId: switchLanguageKeepGender(draft.voiceId, nextLang),
-                      });
+                      }, { step: 3 });
                     }}
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
                   >
@@ -963,7 +1067,7 @@ export default function GreetingEditor() {
 
               <VoicePresetPicker
                 draft={draft}
-                updateDraft={updateDraft}
+                updateDraft={(patch) => updateDraft(patch, { step: 3 })}
                 previewingVoice={previewingVoice}
                 previewLoading={previewLoading}
                 onTogglePreview={handleToggleVoicePreview}
@@ -979,7 +1083,7 @@ export default function GreetingEditor() {
                     <button
                       key={em.id}
                       type="button"
-                      onClick={() => updateDraft({ emotion: em.id })}
+                      onClick={() => updateDraft({ emotion: em.id }, { step: 3 })}
                       className={`rounded-2xl border p-3 text-left transition ${
                         draft.emotion === em.id
                           ? 'border-amber-400 bg-amber-400/15'
@@ -1048,7 +1152,7 @@ export default function GreetingEditor() {
                 </div>
                 <select
                   value={draft.tone}
-                  onChange={(e) => updateDraft({ tone: e.target.value })}
+                  onChange={(e) => updateDraft({ tone: e.target.value }, { step: 4 })}
                   className="rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold"
                 >
                   {TONES.map((t) => (
@@ -1088,7 +1192,7 @@ export default function GreetingEditor() {
               <textarea
                 rows={5}
                 value={draft.message}
-                onChange={(e) => updateDraft({ message: e.target.value })}
+                onChange={(e) => updateDraft({ message: e.target.value }, { step: 4 })}
                 placeholder={`Write a memorable ${draft.occasionName} message for ${draft.recipientName || 'them'}...`}
                 className="w-full rounded-2xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 p-4 text-sm leading-relaxed focus:border-amber-400 focus:outline-none"
               />
@@ -1099,7 +1203,7 @@ export default function GreetingEditor() {
                 </label>
                 <input
                   value={draft.secretMessage}
-                  onChange={(e) => updateDraft({ secretMessage: e.target.value })}
+                  onChange={(e) => updateDraft({ secretMessage: e.target.value }, { step: 4 })}
                   placeholder="e.g., Check your bag for a handwritten letter tonight!"
                   className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm focus:border-amber-400 focus:outline-none"
                 />
@@ -1310,7 +1414,7 @@ export default function GreetingEditor() {
                             onChange={(e) => {
                               const next = [...draft.media];
                               next[idx] = { ...next[idx], caption: e.target.value };
-                              updateDraft({ media: next });
+                              updateDraft({ media: next }, { step: 5 });
                             }}
                             placeholder="Add a memory caption..."
                             className="w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs"
@@ -1321,7 +1425,7 @@ export default function GreetingEditor() {
                               onChange={(e) => {
                                 const next = [...draft.media];
                                 next[idx] = { ...next[idx], filterPreset: e.target.value };
-                                updateDraft({ media: next });
+                                updateDraft({ media: next }, { step: 5 });
                               }}
                               className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-[11px]"
                             >
@@ -1334,7 +1438,7 @@ export default function GreetingEditor() {
                               onChange={(e) => {
                                 const next = [...draft.media];
                                 next[idx] = { ...next[idx], frameStyle: e.target.value };
-                                updateDraft({ media: next });
+                                updateDraft({ media: next }, { step: 5 });
                               }}
                               className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-[11px]"
                             >
@@ -1348,7 +1452,7 @@ export default function GreetingEditor() {
                             onChange={(e) => {
                               const next = [...draft.media];
                               next[idx] = { ...next[idx], stickerTag: e.target.value };
-                              updateDraft({ media: next });
+                              updateDraft({ media: next }, { step: 5 });
                             }}
                             placeholder="Photo sticker badge (e.g., Forever, Goa '24)"
                             className="w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px]"
@@ -1364,7 +1468,7 @@ export default function GreetingEditor() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => updateDraft({ media: draft.media.filter((_, i) => i !== idx) })}
+                              onClick={() => updateDraft({ media: draft.media.filter((_, i) => i !== idx) }, { step: 5 })}
                               className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/15"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -1390,7 +1494,7 @@ export default function GreetingEditor() {
 
               <MusicImporterClipper
                 draft={draft}
-                updateDraft={updateDraft}
+                updateDraft={(patch) => updateDraft(patch, { step: 6 })}
                 onStatusNote={setStatusNote}
                 onError={setErrorMsg}
               />
@@ -1418,7 +1522,7 @@ export default function GreetingEditor() {
                             customMusicTitle: '',
                             musicStartSec: 0,
                             musicDurationSec: 0,
-                          })
+                          }, { step: 6 })
                         }
                         className={`cursor-pointer rounded-2xl border p-4 transition ${
                           selected
@@ -1469,7 +1573,7 @@ export default function GreetingEditor() {
 
                 <VoicePresetPicker
                   draft={draft}
-                  updateDraft={updateDraft}
+                  updateDraft={(patch) => updateDraft(patch, { step: 6 })}
                   previewingVoice={previewingVoice}
                   previewLoading={previewLoading}
                   onTogglePreview={handleToggleVoicePreview}
@@ -1548,7 +1652,7 @@ export default function GreetingEditor() {
                   <button
                     key={exp.id}
                     type="button"
-                    onClick={() => updateDraft({ experienceType: exp.id })}
+                    onClick={() => updateDraft({ experienceType: exp.id }, { step: 7 })}
                     className={`rounded-2xl border p-4 text-left transition ${
                       draft.experienceType === exp.id
                         ? 'border-amber-400 bg-amber-400/15 shadow-glow'
@@ -1570,7 +1674,7 @@ export default function GreetingEditor() {
                     <button
                       key={rev.id}
                       type="button"
-                      onClick={() => updateDraft({ surpriseRevealType: rev.id })}
+                      onClick={() => updateDraft({ surpriseRevealType: rev.id }, { step: 7 })}
                       className={`rounded-2xl border p-3 text-left transition ${
                         draft.surpriseRevealType === rev.id
                           ? 'border-amber-400 bg-amber-400/15'
@@ -1590,7 +1694,7 @@ export default function GreetingEditor() {
                     <label className="block text-xs font-semibold mb-1">Resolution</label>
                     <select
                       value={draft.videoResolution}
-                      onChange={(e) => updateDraft({ videoResolution: e.target.value })}
+                      onChange={(e) => updateDraft({ videoResolution: e.target.value }, { step: 7 })}
                       className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
                     >
                       <option value="720p">720p HD</option>
@@ -1601,7 +1705,7 @@ export default function GreetingEditor() {
                     <label className="block text-xs font-semibold mb-1">Format</label>
                     <select
                       value={draft.videoAspectRatio}
-                      onChange={(e) => updateDraft({ videoAspectRatio: e.target.value })}
+                      onChange={(e) => updateDraft({ videoAspectRatio: e.target.value }, { step: 7 })}
                       className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
                     >
                       <option value="16:9">Landscape (16:9)</option>
@@ -1612,7 +1716,7 @@ export default function GreetingEditor() {
                     <label className="block text-xs font-semibold mb-1">Duration (sec)</label>
                     <select
                       value={draft.durationSeconds}
-                      onChange={(e) => updateDraft({ durationSeconds: Number(e.target.value) })}
+                      onChange={(e) => updateDraft({ durationSeconds: Number(e.target.value) }, { step: 7 })}
                       className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
                     >
                       <option value={15}>15 seconds</option>
@@ -1634,7 +1738,10 @@ export default function GreetingEditor() {
                     </span>
                     <input
                       value={customSlug}
-                      onChange={(e) => setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
+                      onChange={(e) => {
+                        setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'));
+                        markStepChanged(7);
+                      }}
                       placeholder="auto-generated if blank"
                       className="flex-1 bg-transparent px-3 py-2 text-xs focus:outline-none"
                     />
@@ -1645,7 +1752,7 @@ export default function GreetingEditor() {
                   <input
                     type="datetime-local"
                     value={draft.scheduledAt}
-                    onChange={(e) => updateDraft({ scheduledAt: e.target.value })}
+                    onChange={(e) => updateDraft({ scheduledAt: e.target.value }, { step: 7 })}
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
                   />
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
@@ -1653,7 +1760,7 @@ export default function GreetingEditor() {
                     <button type="button" onClick={() => applyTimeCapsulePreset('month')} className="rounded-lg border border-white/15 px-2 py-0.5 hover:bg-white/10">+1 Month</button>
                     <button type="button" onClick={() => applyTimeCapsulePreset('year')} className="rounded-lg border border-white/15 px-2 py-0.5 hover:bg-white/10">Time Capsule (+1 Yr)</button>
                     {draft.scheduledAt && (
-                      <button type="button" onClick={() => updateDraft({ scheduledAt: '' })} className="text-rose-400 px-1">Clear</button>
+                      <button type="button" onClick={() => updateDraft({ scheduledAt: '' }, { step: 7 })} className="text-rose-400 px-1">Clear</button>
                     )}
                   </div>
                 </div>
@@ -1662,7 +1769,10 @@ export default function GreetingEditor() {
                   <input
                     type="password"
                     value={linkPassword}
-                    onChange={(e) => setLinkPassword(e.target.value)}
+                    onChange={(e) => {
+                      setLinkPassword(e.target.value);
+                      markStepChanged(7);
+                    }}
                     placeholder="Leave blank for open link"
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
                   />
@@ -1674,10 +1784,16 @@ export default function GreetingEditor() {
                     min="1"
                     max="365"
                     value={expiresDays}
-                    onChange={(e) => setExpiresDays(e.target.value)}
+                    onChange={(e) => {
+                      setExpiresDays(e.target.value);
+                      markStepChanged(7);
+                    }}
                     placeholder="Never expires"
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
                   />
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    When expired, the link stops working and all greeting data (names, message, uploaded photos, and imported music) is automatically deleted.
+                  </p>
                 </div>
               </div>
 
@@ -1707,7 +1823,7 @@ export default function GreetingEditor() {
             <button
               type="button"
               disabled={step === 1}
-              onClick={() => setStep((s) => Math.max(1, s - 1))}
+              onClick={() => goToStep(Math.max(1, step - 1))}
               className="rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2 text-xs font-semibold disabled:opacity-40"
             >
               Previous Step
@@ -1716,7 +1832,7 @@ export default function GreetingEditor() {
             {step < 7 && (
               <button
                 type="button"
-                onClick={() => setStep((s) => Math.min(7, s + 1))}
+                onClick={handleContinueStep}
                 className="rounded-xl bg-slate-900 dark:bg-white px-5 py-2 text-xs font-semibold text-white dark:text-slate-950 hover:opacity-90"
               >
                 Continue to {STEPS[step]?.label}

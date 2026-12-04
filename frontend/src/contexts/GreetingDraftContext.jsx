@@ -26,6 +26,16 @@ const DEFAULT_THEME_CONFIG = JSON.stringify({
   photoMotionSpeed: 'normal',
 });
 
+const EMPTY_CHANGED_STEPS = {
+  1: false,
+  2: false,
+  3: false,
+  4: false,
+  5: false,
+  6: false,
+  7: false,
+};
+
 const INITIAL_DRAFT = {
   id: null,
   occasionId: 1,
@@ -65,23 +75,79 @@ const INITIAL_DRAFT = {
   stickersJson: '[]',
   eventConfigJson: '',
   giftConfigJson: '',
+  changedSteps: { ...EMPTY_CHANGED_STEPS },
+  maxUnlockedStep: 1,
 };
 
 export function GreetingDraftProvider({ children }) {
   const [draft, setDraft] = useState(() => {
     try {
       const saved = sessionStorage.getItem('wishora_draft');
-      return saved ? { ...INITIAL_DRAFT, ...JSON.parse(saved) } : INITIAL_DRAFT;
+      if (!saved) return INITIAL_DRAFT;
+      const parsed = JSON.parse(saved);
+      return {
+        ...INITIAL_DRAFT,
+        ...parsed,
+        changedSteps: { ...EMPTY_CHANGED_STEPS, ...(parsed.changedSteps || {}) },
+        maxUnlockedStep: Math.max(1, Number(parsed.maxUnlockedStep) || 1),
+      };
     } catch {
       return INITIAL_DRAFT;
     }
   });
 
-  const updateDraft = (patch) => {
-    setDraft((prev) => {
-      const next = typeof patch === 'function' ? patch(prev) : { ...prev, ...patch };
+  const persist = (next) => {
+    try {
       sessionStorage.setItem('wishora_draft', JSON.stringify(next));
-      return next;
+    } catch {
+      // Ignore storage quota issues
+    }
+    return next;
+  };
+
+  const updateDraft = (patch, options = {}) => {
+    setDraft((prev) => {
+      const patchObj = typeof patch === 'function' ? patch(prev) : patch;
+      const next = { ...prev, ...patchObj };
+      const stepFlag = options?.step;
+      const stepsFlag = options?.steps;
+      const unlockStep = options?.unlockStep;
+
+      if (stepFlag || Array.isArray(stepsFlag)) {
+        const nextChanged = { ...EMPTY_CHANGED_STEPS, ...(prev.changedSteps || {}), ...(patchObj.changedSteps || {}) };
+        if (stepFlag) nextChanged[stepFlag] = true;
+        if (Array.isArray(stepsFlag)) {
+          stepsFlag.forEach((s) => {
+            nextChanged[s] = true;
+          });
+        }
+        next.changedSteps = nextChanged;
+      }
+      if (unlockStep) {
+        next.maxUnlockedStep = Math.max(Number(prev.maxUnlockedStep) || 1, Number(next.maxUnlockedStep) || 1, unlockStep);
+      }
+      return persist(next);
+    });
+  };
+
+  const markStepChanged = (stepNum, changed = true) => {
+    setDraft((prev) =>
+      persist({
+        ...prev,
+        changedSteps: {
+          ...EMPTY_CHANGED_STEPS,
+          ...(prev.changedSteps || {}),
+          [stepNum]: changed,
+        },
+      })
+    );
+  };
+
+  const unlockStep = (stepNum) => {
+    setDraft((prev) => {
+      const target = Math.min(7, Math.max(Number(prev.maxUnlockedStep) || 1, Number(stepNum) || 1));
+      if (target === prev.maxUnlockedStep) return prev;
+      return persist({ ...prev, maxUnlockedStep: target });
     });
   };
 
@@ -91,7 +157,7 @@ export function GreetingDraftProvider({ children }) {
   };
 
   return (
-    <GreetingDraftContext.Provider value={{ draft, updateDraft, resetDraft }}>
+    <GreetingDraftContext.Provider value={{ draft, updateDraft, markStepChanged, unlockStep, resetDraft }}>
       {children}
     </GreetingDraftContext.Provider>
   );
