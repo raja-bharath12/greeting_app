@@ -1,7 +1,36 @@
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Sparkles } from 'lucide-react';
+import graduationArt from '../../assets/occasion-graduation.jpg';
+import diwaliArt from '../../assets/occasion-diwali.jpg';
+
+const LOCAL_OCCASION_FALLBACKS = {
+  graduation: graduationArt,
+  diwali: diwaliArt,
+};
+
+function resolveOccasionImage(occasion) {
+  const raw = occasion?.previewImageUrl || '';
+  const slug = String(occasion?.slug || '').toLowerCase();
+  if (
+    slug === 'graduation' ||
+    raw.includes('photo-1523050854058-8df90110c9f1')
+  ) {
+    return graduationArt;
+  }
+  if (
+    slug === 'diwali' ||
+    raw.includes('photo-1574265932494-90f357432a99')
+  ) {
+    return diwaliArt;
+  }
+  return raw || LOCAL_OCCASION_FALLBACKS[slug] || '';
+}
 
 export default function OccasionCard({ occasion, onSelect }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const imageUrl = resolveOccasionImage(occasion);
+
   return (
     <motion.button
       type="button"
@@ -10,11 +39,12 @@ export default function OccasionCard({ occasion, onSelect }) {
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-white/[0.04] text-left shadow-sm hover:shadow-glow transition-all"
     >
       <div className="relative h-44 w-full overflow-hidden bg-slate-900">
-        {occasion.previewImageUrl ? (
+        {imageUrl && !imgFailed ? (
           <img
-            src={occasion.previewImageUrl}
+            src={imageUrl}
             alt={occasion.name}
             loading="lazy"
+            onError={() => setImgFailed(true)}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 opacity-85"
           />
         ) : (

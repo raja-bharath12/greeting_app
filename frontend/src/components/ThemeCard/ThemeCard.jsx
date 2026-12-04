@@ -9,8 +9,17 @@ export default function ThemeCard({ theme, selected, onSelect, onPreview }) {
 
   return (
     <motion.div
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelect(theme)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(theme);
+        }
+      }}
       whileHover={{ y: -4 }}
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border transition-all ${
+      className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border transition-all ${
         selected
           ? 'border-amber-400 ring-2 ring-amber-400/50 shadow-glow'
           : 'border-slate-200/80 dark:border-white/10 hover:border-amber-400/60'
@@ -37,7 +46,11 @@ export default function ThemeCard({ theme, selected, onSelect, onPreview }) {
           >
             {theme.experienceType}
           </span>
-          <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300 backdrop-blur-sm">
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${
+              lightBg ? 'bg-emerald-600/15 text-emerald-700' : 'bg-emerald-500/20 text-emerald-300'
+            }`}
+          >
             Free
           </span>
         </div>
@@ -80,7 +93,10 @@ export default function ThemeCard({ theme, selected, onSelect, onPreview }) {
         <div className="mt-4 flex items-center gap-2">
           <button
             type="button"
-            onClick={() => onSelect(theme)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(theme);
+            }}
             className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
               selected
                 ? 'bg-amber-400 text-slate-950'
@@ -93,7 +109,10 @@ export default function ThemeCard({ theme, selected, onSelect, onPreview }) {
           {onPreview && (
             <button
               type="button"
-              onClick={() => onPreview(theme)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onPreview(theme);
+              }}
               className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 px-3 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-white/10"
             >
               <Eye className="h-3.5 w-3.5" /> Preview
