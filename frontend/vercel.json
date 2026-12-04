@@ -1,0 +1,24 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://3-25-207-66.sslip.io/api/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "https://3-25-207-66.sslip.io/uploads/:path*"
+    },
+    {
+      "source": "/videos/:path*",
+      "destination": "https://3-25-207-66.sslip.io/videos/:path*"
+    },
+    {
+      "source": "/share/:path*",
+      "destination": "https://3-25-207-66.sslip.io/share/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
