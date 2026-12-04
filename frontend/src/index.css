@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    width: 100%;
+    min-height: 100dvh;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.wishora-shell {
+  @apply mx-auto w-full max-w-[1680px] px-4 sm:px-6 lg:px-10 xl:px-12;
+}
+
+.glass-panel {
+  @apply bg-white/75 dark:bg-white/[0.05] backdrop-blur-xl border border-slate-200/80 dark:border-white/10 shadow-glass;
+}
+
+.gradient-text {
+  @apply bg-gradient-to-r from-amber-300 via-rose-300 to-amber-200 bg-clip-text text-transparent;
+}
+
+.gradient-text-light {
+  @apply bg-gradient-to-r from-amber-600 via-rose-600 to-amber-500 bg-clip-text text-transparent;
+}

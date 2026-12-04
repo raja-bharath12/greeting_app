@@ -1,0 +1,94 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  application:
+    name: wishora-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 50MB
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+  cache:
+    type: ${WISHORA_CACHE_TYPE:simple}
+
+wishora:
+  env: ${WISHORA_ENV:development}
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:5173}
+  jwt:
+    secret: ${WISHORA_JWT_SECRET:wishora-dev-jwt-secret-change-in-production-min-32-chars}
+    expiration-ms: 604800000
+  storage:
+    s3-enabled: ${AWS_S3_ENABLED:false}
+    s3-bucket: ${AWS_S3_BUCKET:wishora-media-prod}
+    aws-region: ${AWS_REGION:ap-south-1}
+    cloudfront-domain: ${AWS_CLOUDFRONT_DOMAIN:}
+    local-dir: ${LOCAL_STORAGE_DIR:./storage}
+  redis:
+    enabled: ${WISHORA_USE_REDIS:false}
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    queue-key: wishora:video:jobs
+  firebase:
+    enabled: ${FIREBASE_ENABLED:false}
+    project-id: ${FIREBASE_PROJECT_ID:}
+    web-api-key: ${FIREBASE_WEB_API_KEY:}
+  ai:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    gemini-tts-model: ${GEMINI_TTS_MODEL:gemini-3.8-flash-lite-tts}
+    elevenlabs-api-key: ${ELEVENLABS_API_KEY:}
+    elevenlabs-default-voice-id: ${ELEVENLABS_DEFAULT_VOICE_ID:en-IN-female}
+    google-tts-api-key: ${GOOGLE_TTS_API_KEY:}
+    video-provider: ${AI_VIDEO_PROVIDER:template}
+    runway-api-key: ${RUNWAY_API_KEY:}
+    luma-api-key: ${LUMA_API_KEY:}
+  razorpay:
+    enabled: ${RAZORPAY_ENABLED:false}
+    key-id: ${RAZORPAY_KEY_ID:}
+    key-secret: ${RAZORPAY_KEY_SECRET:}
+  video:
+    output-dir: ${VIDEO_OUTPUT_DIR:../video-engine/output}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:h2:file:./storage/wishora-db;MODE=MySQL;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:wishora}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${MYSQL_USER:wishora_user}
+    password: ${MYSQL_PASSWORD:wishora_secret}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}

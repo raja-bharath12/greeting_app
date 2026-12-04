@@ -1,0 +1,520 @@
+package com.wishora.service;
+
+import com.wishora.config.WishoraProperties;
+import com.wishora.dto.WishoraDtos.*;
+import com.wishora.entity.*;
+import com.wishora.exception.BadRequestException;
+import com.wishora.exception.ResourceNotFoundException;
+import com.wishora.exception.UnauthorizedException;
+import com.wishora.repository.*;
+import com.wishora.security.AuthenticatedUser;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class GreetingService {
+
+    private static final String SLUG_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MAX_PHOTO_COUNT = 10;
+
+    private final GreetingRepository greetingRepository;
+    private final GreetingMediaRepository mediaRepository;
+    private final GreetingReactionRepository reactionRepository;
+    private final GreetingRsvpRepository rsvpRepository;
+    private final OccasionRepository occasionRepository;
+    private final ThemeRepository themeRepository;
+    private final MusicTrackRepository musicRepository;
+    private final UserRepository userRepository;
+    private final SharedLinkRepository sharedLinkRepository;
+    private final GeneratedVideoRepository videoRepository;
+    private final GenerationJobRepository jobRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final WishoraProperties properties;
+
+    public GreetingService(
+            GreetingRepository greetingRepository,
+            GreetingMediaRepository mediaRepository,
+            GreetingReactionRepository reactionRepository,
+            GreetingRsvpRepository rsvpRepository,
+            OccasionRepository occasionRepository,
+            ThemeRepository themeRepository,
+            MusicTrackRepository musicRepository,
+            UserRepository userRepository,
+            SharedLinkRepository sharedLinkRepository,
+            GeneratedVideoRepository videoRepository,
+            GenerationJobRepository jobRepository,
+            PasswordEncoder passwordEncoder,
+            WishoraProperties properties
+    ) {
+        this.greetingRepository = greetingRepository;
+        this.mediaRepository = mediaRepository;
+        this.reactionRepository = reactionRepository;
+        this.rsvpRepository = rsvpRepository;
+        this.occasionRepository = occasionRepository;
+        this.themeRepository = themeRepository;
+        this.musicRepository = musicRepository;
+        this.userRepository = userRepository;
+        this.sharedLinkRepository = sharedLinkRepository;
+        this.videoRepository = videoRepository;
+        this.jobRepository = jobRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.properties = properties;
+    }
+
+    @Transactional
+    public GreetingDto create(SaveGreetingRequest req, AuthenticatedUser principal) {
+        Greeting g = new Greeting();
+        g.setPublicId(UUID.randomUUID().toString());
+        if (principal != null) {
+            userRepository.findById(principal.userId()).ifPresent(g::setUser);
+        }
+        applyFields(g, req);
+        g.setStatus("DRAFT");
+        g = greetingRepository.save(g);
+        syncMedia(g, req.media());
+        return toDto(g);
+    }
+
+    @Transactional
+    public GreetingDto update(Long id, SaveGreetingRequest req, AuthenticatedUser principal) {
+        Greeting g = greetingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + id));
+        assertCanAccessOwnedGreeting(g, principal, "edit");
+        if (g.getUser() == null && principal != null) {
+            userRepository.findById(principal.userId()).ifPresent(g::setUser);
+        }
+        applyFields(g, req);
+        g = greetingRepository.save(g);
+        if (req.media() != null) {
+            syncMedia(g, req.media());
+        }
+        return toDto(g);
+    }
+
+    @Transactional(readOnly = true)
+    public GreetingDto getById(Long id, AuthenticatedUser principal) {
+        Greeting g = greetingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + id));
+        assertCanAccessOwnedGreeting(g, principal, "view");
+        return toDto(g);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GreetingDto> listMyGreetings(AuthenticatedUser principal) {
+        return greetingRepository.findByUserIdOrderByUpdatedAtDesc(principal.userId()).stream()
+                .map(this::toDto)
+                .toList();
+    }
+
+    @Transactional
+    public GreetingDto publish(Long id, PublishGreetingRequest req, AuthenticatedUser principal) {
+        Greeting g = greetingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + id));
+        assertCanAccessOwnedGreeting(g, principal, "publish");
+        g.setStatus("PUBLISHED");
+        greetingRepository.save(g);
+
+        SharedLink link = sharedLinkRepository.findTopByGreetingIdOrderByCreatedAtDesc(g.getId())
+                .orElseGet(() -> {
+                    SharedLink l = new SharedLink();
+                    l.setGreeting(g);
+                    l.setSlug(generateUniqueSlug());
+                    return l;
+                });
+
+        if (req != null) {
+            link.setIsPublic(req.isPublic() == null || req.isPublic());
+            if (req.password() != null) {
+                link.setPasswordHash(req.password().isBlank() ? null : passwordEncoder.encode(req.password()));
+            }
+            if (req.customSlug() != null && !req.customSlug().isBlank()) {
+                String sanitized = req.customSlug().trim().toLowerCase()
+                        .replaceAll("[^a-z0-9-]+", "-")
+                        .replaceAll("^-+|-+$", "");
+                if (sanitized.length() < 3 || sanitized.length() > 32) {
+                    throw new BadRequestException("Custom link name must be 3 to 32 letters/numbers/hyphens.");
+                }
+                if (!sanitized.equals(link.getSlug())) {
+                    if (sharedLinkRepository.existsBySlug(sanitized)) {
+                        throw new BadRequestException("Link name '/g/" + sanitized + "' is already taken. Try another!");
+                    }
+                    link.setSlug(sanitized);
+                }
+            }
+            link.setExpiresAt(req.expiresAt());
+        }
+        link.setRevoked(false);
+        sharedLinkRepository.save(link);
+
+        return toDto(g);
+    }
+
+    @Transactional
+    public void revokeLink(Long greetingId, AuthenticatedUser principal) {
+        Greeting g = greetingRepository.findById(greetingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));
+        assertCanAccessOwnedGreeting(g, principal, "revoke");
+        sharedLinkRepository.findTopByGreetingIdOrderByCreatedAtDesc(greetingId).ifPresent(link -> {
+            link.setRevoked(true);
+            sharedLinkRepository.save(link);
+        });
+    }
+
+    @Transactional
+    public void delete(Long greetingId, AuthenticatedUser principal) {
+        Greeting g = greetingRepository.findById(greetingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));
+        assertCanAccessOwnedGreeting(g, principal, "delete");
+        rsvpRepository.deleteByGreetingId(greetingId);
+        reactionRepository.deleteByGreetingId(greetingId);
+        mediaRepository.deleteByGreetingId(greetingId);
+        sharedLinkRepository.deleteByGreetingId(greetingId);
+        videoRepository.deleteByGreetingId(greetingId);
+        jobRepository.deleteByGreetingId(greetingId);
+        greetingRepository.delete(g);
+    }
+
+    @Transactional
+    public GreetingReactionDto addReaction(String slug, CreateReactionRequest req) {
+        SharedLink link = sharedLinkRepository.findBySlug(slug)
+                .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (Boolean.TRUE.equals(link.getRevoked())) {
+            throw new BadRequestException("This greeting link has been revoked.");
+        }
+        GreetingReaction reaction = new GreetingReaction();
+        reaction.setGreeting(link.getGreeting());
+        reaction.setEmoji(req.emoji().trim().substring(0, Math.min(req.emoji().trim().length(), 16)));
+        reaction.setReactorName(req.reactorName() != null && !req.reactorName().isBlank()
+                ? req.reactorName().trim()
+                : link.getGreeting().getRecipientName());
+        reaction.setReplyMessage(req.replyMessage() != null && !req.replyMessage().isBlank()
+                ? req.replyMessage().trim()
+                : null);
+        reaction = reactionRepository.save(reaction);
+        return toReactionDto(reaction);
+    }
+
+    @Transactional
+    public GreetingRsvpDto addRsvp(String slug, CreateRsvpRequest req) {
+        SharedLink link = sharedLinkRepository.findBySlug(slug)
+                .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (Boolean.TRUE.equals(link.getRevoked())) {
+            throw new BadRequestException("This greeting link has been revoked.");
+        }
+        GreetingRsvp rsvp = new GreetingRsvp();
+        rsvp.setGreeting(link.getGreeting());
+        rsvp.setGuestName(req.guestName().trim());
+        String status = req.attending() != null ? req.attending().trim().toUpperCase() : "YES";
+        if (!List.of("YES", "MAYBE", "NO").contains(status)) {
+            status = "YES";
+        }
+        rsvp.setAttending(status);
+        rsvp.setGuestCount(req.guestCount() != null && req.guestCount() > 0 ? Math.min(req.guestCount(), 25) : 1);
+        rsvp.setNote(req.note() != null && !req.note().isBlank() ? req.note().trim() : null);
+        rsvp = rsvpRepository.save(rsvp);
+        return toRsvpDto(rsvp);
+    }
+
+    @Transactional(readOnly = true)
+    public PublicGreetingResponse peekMetadata(String slug) {
+        SharedLink link = sharedLinkRepository.findBySlug(slug)
+                .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        Greeting g = link.getGreeting();
+        return new PublicGreetingResponse(
+                slug, g.getStatus(),
+                link.getPasswordHash() != null && !link.getPasswordHash().isBlank(),
+                false,
+                g.getRecipientName(), g.getSenderName(), g.getRelationship(), g.getLanguage(),
+                g.getOccasion().getSlug(), g.getOccasion().getName(), g.getTheme().getName(),
+                resolveEffectiveThemeConfig(g), g.getCustomThemeConfigJson(),
+                null, null, g.getSurpriseRevealType(), g.getExperienceType(),
+                null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
+                null, null, List.of(), null, null, List.of()
+        );
+    }
+
+    @Transactional
+    public PublicGreetingResponse viewPublic(String slug, String password) {
+        SharedLink link = sharedLinkRepository.findBySlug(slug)
+                .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (Boolean.TRUE.equals(link.getRevoked())) {
+            throw new BadRequestException("This greeting link has been revoked by the sender.");
+        }
+        if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
+            throw new BadRequestException("This greeting link has expired.");
+        }
+
+        Greeting g = link.getGreeting();
+        String effectiveThemeConfig = resolveEffectiveThemeConfig(g);
+        boolean passwordRequired = link.getPasswordHash() != null && !link.getPasswordHash().isBlank();
+        if (passwordRequired) {
+            if (password == null || !passwordEncoder.matches(password, link.getPasswordHash())) {
+                return new PublicGreetingResponse(
+                        slug, g.getStatus(), true, true,
+                        g.getRecipientName(), g.getSenderName(), g.getRelationship(), g.getLanguage(),
+                        g.getOccasion().getSlug(), g.getOccasion().getName(), g.getTheme().getName(),
+                        effectiveThemeConfig, g.getCustomThemeConfigJson(),
+                        null, null, g.getSurpriseRevealType(), g.getExperienceType(),
+                        null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
+                        null, null, List.of(), null, null, List.of()
+                );
+            }
+        }
+
+        if (g.getScheduledAt() != null && g.getScheduledAt().isAfter(Instant.now())) {
+            return new PublicGreetingResponse(
+                    slug, "SCHEDULED", false, true,
+                    g.getRecipientName(), g.getSenderName(), g.getRelationship(), g.getLanguage(),
+                    g.getOccasion().getSlug(), g.getOccasion().getName(), g.getTheme().getName(),
+                    effectiveThemeConfig, g.getCustomThemeConfigJson(),
+                    null, null, g.getSurpriseRevealType(), g.getExperienceType(),
+                    null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
+                    null, null, List.of(), null, null, List.of()
+            );
+        }
+
+        link.setOpenCount(link.getOpenCount() + 1);
+        if (link.getFirstOpenedAt() == null) {
+            link.setFirstOpenedAt(Instant.now());
+        }
+        link.setLastOpenedAt(Instant.now());
+        sharedLinkRepository.save(link);
+
+        List<MediaItemDto> media = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId()).stream()
+                .map(this::toMediaDto)
+                .toList();
+        String videoUrl = videoRepository.findTopByGreetingIdOrderByCreatedAtDesc(g.getId())
+                .map(GeneratedVideo::getVideoUrl)
+                .orElse(null);
+        List<GreetingReactionDto> reactions = reactionRepository.findTop30ByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
+                .map(this::toReactionDto)
+                .toList();
+        List<GreetingRsvpDto> rsvps = rsvpRepository.findByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
+                .map(this::toRsvpDto)
+                .toList();
+
+        return new PublicGreetingResponse(
+                slug,
+                g.getStatus(),
+                passwordRequired,
+                false,
+                g.getRecipientName(),
+                g.getSenderName(),
+                g.getRelationship(),
+                g.getLanguage(),
+                g.getOccasion().getSlug(),
+                g.getOccasion().getName(),
+                g.getTheme().getName(),
+                effectiveThemeConfig,
+                g.getCustomThemeConfigJson(),
+                g.getMessage(),
+                g.getSecretMessage(),
+                g.getSurpriseRevealType(),
+                g.getExperienceType(),
+                g.getMusic() != null ? g.getMusic().getTitle() : null,
+                g.getMusic() != null ? g.getMusic().getAudioUrl() : null,
+                g.getVoiceId(),
+                g.getVoiceAudioUrl(),
+                g.getCustomVoiceUrl(),
+                videoUrl,
+                media,
+                g.getScheduledAt(),
+                g.getChaptersJson(),
+                g.getStickersJson(),
+                reactions,
+                g.getEventConfigJson(),
+                g.getGiftConfigJson(),
+                rsvps
+        );
+    }
+
+    private String resolveEffectiveThemeConfig(Greeting g) {
+        if (g.getCustomThemeConfigJson() != null && !g.getCustomThemeConfigJson().isBlank()) {
+            return g.getCustomThemeConfigJson();
+        }
+        return g.getTheme().getConfigJson();
+    }
+
+    private void applyFields(Greeting g, SaveGreetingRequest req) {
+        Occasion occasion = occasionRepository.findById(req.occasionId())
+                .orElseThrow(() -> new ResourceNotFoundException("Occasion not found: " + req.occasionId()));
+        Theme theme = themeRepository.findById(req.themeId())
+                .orElseThrow(() -> new ResourceNotFoundException("Theme not found: " + req.themeId()));
+        MusicTrack music = req.musicId() != null ? musicRepository.findById(req.musicId()).orElse(null) : null;
+
+        g.setOccasion(occasion);
+        g.setTheme(theme);
+        g.setMusic(music);
+        g.setRecipientName(req.recipientName().trim());
+        g.setSenderName(req.senderName().trim());
+        g.setRelationship(req.relationship());
+        g.setTone(req.tone());
+        g.setLanguage(req.language() != null && !req.language().isBlank() ? req.language() : "English");
+        g.setEmotion(req.emotion());
+        g.setMessage(req.message());
+        g.setSecretMessage(req.secretMessage());
+        g.setSurpriseRevealType(req.surpriseRevealType() != null ? req.surpriseRevealType() : "GIFT_BOX");
+        g.setExperienceType(req.experienceType() != null ? req.experienceType() : "INTERACTIVE");
+        g.setVoiceNarrationEnabled(Boolean.TRUE.equals(req.voiceNarrationEnabled()));
+        g.setVoiceId(req.voiceId());
+        g.setVoiceAudioUrl(req.voiceAudioUrl());
+        g.setCustomVoiceUrl(req.customVoiceUrl());
+        g.setVideoResolution(req.videoResolution() != null ? req.videoResolution() : "1080p");
+        g.setVideoAspectRatio(req.videoAspectRatio() != null ? req.videoAspectRatio() : "16:9");
+        g.setDurationSeconds(req.durationSeconds() != null ? req.durationSeconds() : 30);
+        g.setScheduledAt(req.scheduledAt());
+        g.setCustomThemeConfigJson(req.customThemeConfigJson());
+        g.setChaptersJson(req.chaptersJson());
+        g.setStickersJson(req.stickersJson());
+        g.setEventConfigJson(req.eventConfigJson());
+        g.setGiftConfigJson(req.giftConfigJson());
+    }
+
+    private void syncMedia(Greeting g, List<MediaItemInput> inputs) {
+        if (inputs == null) return;
+        long photoCount = inputs.stream()
+                .filter(item -> item.mediaType() == null || !"AUDIO".equalsIgnoreCase(item.mediaType()))
+                .count();
+        if (photoCount > MAX_PHOTO_COUNT) {
+            throw new BadRequestException("You can attach up to " + MAX_PHOTO_COUNT + " photographs per greeting.");
+        }
+        mediaRepository.deleteByGreetingId(g.getId());
+        int idx = 0;
+        for (MediaItemInput item : inputs) {
+            GreetingMedia media = new GreetingMedia();
+            media.setGreeting(g);
+            media.setMediaType(item.mediaType() != null ? item.mediaType() : "PHOTO");
+            media.setMediaUrl(item.mediaUrl());
+            media.setStorageKey(item.storageKey());
+            media.setCaption(item.caption());
+            media.setSortOrder(item.sortOrder() != null ? item.sortOrder() : idx++);
+            media.setFileSizeBytes(item.fileSizeBytes());
+            media.setMimeType(item.mimeType());
+            media.setFilterPreset(item.filterPreset());
+            media.setFrameStyle(item.frameStyle());
+            media.setStickerTag(item.stickerTag());
+            mediaRepository.save(media);
+        }
+    }
+
+    private void assertCanAccessOwnedGreeting(Greeting g, AuthenticatedUser principal, String action) {
+        if (g.getUser() == null) {
+            return;
+        }
+        if (principal == null || (!g.getUser().getId().equals(principal.userId()) && !"ADMIN".equals(principal.role()))) {
+            throw new UnauthorizedException("You cannot " + action + " someone else's greeting.");
+        }
+    }
+
+    private String generateUniqueSlug() {
+        for (int attempt = 0; attempt < 10; attempt++) {
+            StringBuilder sb = new StringBuilder(8);
+            for (int i = 0; i < 8; i++) {
+                sb.append(SLUG_CHARS.charAt(RANDOM.nextInt(SLUG_CHARS.length())));
+            }
+            String candidate = sb.toString();
+            if (!sharedLinkRepository.existsBySlug(candidate)) {
+                return candidate;
+            }
+        }
+        return UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    private MediaItemDto toMediaDto(GreetingMedia m) {
+        return new MediaItemDto(
+                m.getId(), m.getMediaType(), m.getMediaUrl(), m.getCaption(), m.getSortOrder(),
+                m.getFileSizeBytes(), m.getMimeType(), m.getFilterPreset(), m.getFrameStyle(), m.getStickerTag()
+        );
+    }
+
+    private GreetingReactionDto toReactionDto(GreetingReaction r) {
+        return new GreetingReactionDto(r.getId(), r.getEmoji(), r.getReactorName(), r.getReplyMessage(), r.getCreatedAt());
+    }
+
+    private GreetingRsvpDto toRsvpDto(GreetingRsvp r) {
+        return new GreetingRsvpDto(r.getId(), r.getGuestName(), r.getAttending(), r.getGuestCount(), r.getNote(), r.getCreatedAt());
+    }
+
+    public GreetingDto toDto(Greeting g) {
+        List<MediaItemDto> media = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId()).stream()
+                .map(this::toMediaDto)
+                .toList();
+        SharedLinkDto linkDto = sharedLinkRepository.findTopByGreetingIdOrderByCreatedAtDesc(g.getId())
+                .map(l -> {
+                    String base = properties.publicBaseUrl() != null ? properties.publicBaseUrl() : "http://localhost:5173";
+                    return new SharedLinkDto(
+                            l.getSlug(),
+                            base + "/g/" + l.getSlug(),
+                            l.getIsPublic(),
+                            l.getPasswordHash() != null && !l.getPasswordHash().isBlank(),
+                            l.getExpiresAt(),
+                            l.getRevoked(),
+                            l.getOpenCount(),
+                            l.getFirstOpenedAt(),
+                            l.getLastOpenedAt()
+                    );
+                })
+                .orElse(null);
+        String videoUrl = videoRepository.findTopByGreetingIdOrderByCreatedAtDesc(g.getId())
+                .map(GeneratedVideo::getVideoUrl)
+                .orElse(null);
+        List<GreetingReactionDto> reactions = reactionRepository.findTop30ByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
+                .map(this::toReactionDto)
+                .toList();
+        List<GreetingRsvpDto> rsvps = rsvpRepository.findByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
+                .map(this::toRsvpDto)
+                .toList();
+
+        return new GreetingDto(
+                g.getId(),
+                g.getPublicId(),
+                g.getOccasion().getId(),
+                g.getOccasion().getSlug(),
+                g.getOccasion().getName(),
+                g.getTheme().getId(),
+                g.getTheme().getName(),
+                resolveEffectiveThemeConfig(g),
+                g.getCustomThemeConfigJson(),
+                g.getMusic() != null ? g.getMusic().getId() : null,
+                g.getMusic() != null ? g.getMusic().getTitle() : null,
+                g.getMusic() != null ? g.getMusic().getAudioUrl() : null,
+                g.getRecipientName(),
+                g.getSenderName(),
+                g.getRelationship(),
+                g.getTone(),
+                g.getLanguage(),
+                g.getEmotion(),
+                g.getMessage(),
+                g.getSecretMessage(),
+                g.getSurpriseRevealType(),
+                g.getExperienceType(),
+                g.getVoiceNarrationEnabled(),
+                g.getVoiceId(),
+                g.getVoiceAudioUrl(),
+                g.getCustomVoiceUrl(),
+                g.getVideoResolution(),
+                g.getVideoAspectRatio(),
+                g.getDurationSeconds(),
+                g.getStatus(),
+                g.getScheduledAt(),
+                g.getCreatedAt(),
+                g.getUpdatedAt(),
+                media,
+                linkDto,
+                videoUrl,
+                g.getChaptersJson(),
+                g.getStickersJson(),
+                reactions,
+                g.getEventConfigJson(),
+                g.getGiftConfigJson(),
+                rsvps
+        );
+    }
+}

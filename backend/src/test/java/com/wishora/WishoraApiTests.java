@@ -1,0 +1,345 @@
+package com.wishora;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:wishoratest;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+        "wishora.ai.gemini-api-key=",
+        "wishora.ai.elevenlabs-api-key=",
+        "wishora.ai.google-tts-api-key=",
+        "wishora.firebase.enabled=false"
+})
+class WishoraApiTests {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    void healthEndpointReturnsUp() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.service").value("wishora-backend"));
+    }
+
+    @Test
+    void seededOccasionsAndUniqueThemesAreAvailable() throws Exception {
+        mockMvc.perform(get("/api/occasions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(24))))
+                .andExpect(jsonPath("$[0].slug").value("birthday"))
+                .andExpect(jsonPath("$[0].themeCount", greaterThanOrEqualTo(3)));
+
+        mockMvc.perform(get("/api/themes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(72))))
+                .andExpect(jsonPath("$[?(@.isPremium == true)]", hasSize(0)))
+                .andExpect(jsonPath("$[0].name").exists())
+                .andExpect(jsonPath("$[0].occasionSlug").exists());
+    }
+
+    @Test
+    void samplePublicGreetingReactionsAndOgMetadataWorkWithoutLogin() throws Exception {
+        mockMvc.perform(get("/api/public/greetings/8xK92LmP"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipientName").value("Rahul"))
+                .andExpect(jsonPath("$.senderName").value("Aarav"))
+                .andExpect(jsonPath("$.occasionSlug").value("birthday"));
+
+        mockMvc.perform(post("/api/public/greetings/8xK92LmP/reactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emoji\":\"🎉\",\"reactorName\":\"Rahul\",\"replyMessage\":\"Loved the surprise!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.emoji").value("🎉"))
+                .andExpect(jsonPath("$.reactorName").value("Rahul"));
+
+        mockMvc.perform(get("/api/public/greetings/8xK92LmP/preview-card.svg"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("For Rahul")));
+
+        mockMvc.perform(get("/api/public/greetings/8xK92LmP/preview-card.png"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG));
+
+        mockMvc.perform(get("/share/8xK92LmP"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("og:title")))
+                .andExpect(content().string(containsString("preview-card.png")));
+
+        mockMvc.perform(get("/api/greetings/1"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(put("/api/greetings/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"X\",\"senderName\":\"Y\",\"message\":\"Z\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void anonymousUserCanCreatePublishWithCustomSlugEventGiftAndAcceptRsvp() throws Exception {
+        String createPayload = """
+                {
+                  "occasionId": 3,
+                  "themeId": 10,
+                  "recipientName": "Meera",
+                  "senderName": "Karthik",
+                  "message": "Join us to celebrate!",
+                  "experienceType": "INTERACTIVE",
+                  "surpriseRevealType": "GIFT_BOX",
+                  "eventConfigJson": "{\\"rsvpEnabled\\":true,\\"eventTitle\\":\\"Engagement Gala\\",\\"venueName\\":\\"Taj Coromandel\\"}",
+                  "giftConfigJson": "{\\"giftEnabled\\":true,\\"giftTitle\\":\\"Shagun Envelope\\",\\"giftCodeOrLink\\":\\"GIFT-2026\\"}",
+                  "media": [{"mediaType":"PHOTO","mediaUrl":"https://example.com/p.jpg","caption":"Us","filterPreset":"golden-hour","frameStyle":"polaroid","stickerTag":"Forever"}]
+                }
+                """;
+        MvcResult created = mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.media[0].filterPreset").value("golden-hour"))
+                .andReturn();
+
+        JsonNode createdNode = objectMapper.readTree(created.getResponse().getContentAsString());
+        long greetingId = createdNode.get("id").asLong();
+
+        mockMvc.perform(post("/api/greetings/" + greetingId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPublic\":true,\"customSlug\":\"meera-gala-2026\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sharedLink.slug").value("meera-gala-2026"));
+
+        mockMvc.perform(post("/api/public/greetings/meera-gala-2026/rsvp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"guestName\":\"Ananya\",\"attending\":\"YES\",\"guestCount\":2,\"note\":\"Can't wait!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guestName").value("Ananya"))
+                .andExpect(jsonPath("$.guestCount").value(2));
+
+        mockMvc.perform(get("/api/public/greetings/meera-gala-2026"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipientName").value("Meera"))
+                .andExpect(jsonPath("$.rsvps", hasSize(1)))
+                .andExpect(jsonPath("$.media[0].frameStyle").value("polaroid"));
+    }
+
+    @Test
+    void aiMessageAndDesignStudioWorkInDevelopmentMode() throws Exception {
+        mockMvc.perform(post("/api/ai/generate-message")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasion\":\"Birthday\",\"recipientName\":\"Priya\",\"relationship\":\"Sister\",\"tone\":\"Emotional\",\"language\":\"English\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andExpect(jsonPath("$.mode").exists());
+
+        mockMvc.perform(post("/api/ai/suggest-design")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasion\":\"Diwali\",\"emotion\":\"smile\",\"recipientName\":\"Ananya\",\"senderName\":\"Aarav\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recommendedThemeName").isNotEmpty())
+                .andExpect(jsonPath("$.suggestedRevealType").value("DIYA_LIGHT"))
+                .andExpect(jsonPath("$.captionIdeas", hasSize(3)));
+
+        mockMvc.perform(get("/api/ai/voices"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(10)));
+
+        mockMvc.perform(get("/api/ai/voices").param("language", "Tamil"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].langCode").value("ta-IN"));
+
+        mockMvc.perform(post("/api/ai/generate-voice")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"இனிய பிறந்தநாள் வாழ்த்துக்கள்!\",\"voiceId\":\"ta-IN-male\",\"language\":\"Tamil\",\"gender\":\"MALE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.voiceId").value("ta-IN-male"))
+                .andExpect(jsonPath("$.audioUrl").isNotEmpty());
+    }
+
+    @Test
+    void loginAndSmartCelebrationRemindersWork() throws Exception {
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"demo@wishora.com\",\"password\":\"Wishora123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.user.email").value("demo@wishora.com"))
+                .andReturn();
+
+        String token = objectMapper.readTree(login.getResponse().getContentAsString()).get("token").asText();
+
+        mockMvc.perform(post("/api/reminders")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"personName\":\"Amma\",\"relationship\":\"Mother\",\"occasionName\":\"Birthday\",\"celebrationDate\":\"2026-12-06\",\"remindDaysBefore\":5,\"notes\":\"Order jasmine flowers\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personName").value("Amma"))
+                .andExpect(jsonPath("$.reminderActive").value(true));
+
+        mockMvc.perform(get("/api/reminders")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(1))));
+    }
+
+    @Test
+    void photoUploadLimitAllowsTenAndRejectsEleven() throws Exception {
+        String tenItems = buildMediaJson(10);
+        mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"A\",\"senderName\":\"B\",\"message\":\"Hello\",\"media\":" + tenItems + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.media", hasSize(10)));
+
+        String elevenItems = buildMediaJson(11);
+        mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"A\",\"senderName\":\"B\",\"message\":\"Hello\",\"media\":" + elevenItems + "}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void registerUpdateProfileChangePasswordAndClaimGuestWork() throws Exception {
+        mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().is4xxClientError());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Priya Nair\",\"email\":\"priya.test@example.com\",\"password\":\"short\"}"))
+                .andExpect(status().isBadRequest());
+
+        MvcResult registered = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Priya Nair\",\"email\":\"priya.test@example.com\",\"password\":\"StrongPass123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.user.name").value("Priya Nair"))
+                .andReturn();
+
+        String token = objectMapper.readTree(registered.getResponse().getContentAsString()).get("token").asText();
+
+        mockMvc.perform(put("/api/auth/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Priya Menon\",\"avatarUrl\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Priya Menon"));
+
+        mockMvc.perform(post("/api/auth/change-password")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"WrongPass!\",\"newPassword\":\"NewStrongPass99!\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/auth/change-password")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"StrongPass123!\",\"newPassword\":\"NewStrongPass99!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("updated"));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"priya.test@example.com\",\"password\":\"NewStrongPass99!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+
+        MvcResult guest = mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"Kiran\",\"senderName\":\"Priya\",\"message\":\"Cheers!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long guestId = objectMapper.readTree(guest.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/greetings/" + guestId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPublic\":true,\"customSlug\":\"guest-claim-2026\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/claim-guest")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"slugs\":[\"guest-claim-2026\",\"8xK92LmP\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.claimed").value(1));
+    }
+
+    @Test
+    void forgotPasswordResetPasswordAndGoogleDevLoginWork() throws Exception {
+        mockMvc.perform(get("/api/auth/config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.googleDevEnabled").value(true));
+
+        MvcResult googleRes = mockMvc.perform(post("/api/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"karthik.google@example.com\",\"name\":\"Karthik Google\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.user.email").value("karthik.google@example.com"))
+                .andExpect(jsonPath("$.mode").value("google-dev"))
+                .andReturn();
+        assert objectMapper.readTree(googleRes.getResponse().getContentAsString()).get("token").asText().length() > 10;
+
+        MvcResult forgotRes = mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"karthik.google@example.com\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("sent"))
+                .andExpect(jsonPath("$.devResetCode").isNotEmpty())
+                .andReturn();
+
+        String devCode = objectMapper.readTree(forgotRes.getResponse().getContentAsString())
+                .get("devResetCode").asText();
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"karthik.google@example.com\",\"code\":\"000000\",\"newPassword\":\"ResetPass123!\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"karthik.google@example.com\",\"code\":\"" + devCode + "\",\"newPassword\":\"ResetPass123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.user.email").value("karthik.google@example.com"));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"karthik.google@example.com\",\"password\":\"ResetPass123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+    }
+
+    private String buildMediaJson(int count) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < count; i++) {
+            if (i > 0) sb.append(',');
+            sb.append("{\"mediaType\":\"PHOTO\",\"mediaUrl\":\"https://example.com/p").append(i).append(".jpg\"}");
+        }
+        sb.append(']');
+        return sb.toString();
+    }
+}

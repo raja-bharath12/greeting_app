@@ -1,0 +1,410 @@
+export function parseThemeConfig(configJson) {
+  const defaults = {
+    bg: '#0f0c14',
+    bgGradient: 'radial-gradient(circle at 20% 20%, #2d1b4e 0%, #0f0c14 60%, #1a1205 100%)',
+    accent: '#d4af37',
+    secondary: '#f59e0b',
+    particle: 'confetti',
+    scene3d: 'aurora',
+    atmosphereSpeed: 'balanced',
+    atmosphereGlow: 'studio',
+    motif: 'cake-sparkle',
+    pattern: 'bokeh',
+    cardStyle: 'glass',
+    layout: 'centered',
+    recommendedReveal: 'GIFT_BOX',
+    font: 'Playfair Display',
+    motionIntensity: 'normal',
+    interactiveProp: 'balloons',
+    parallaxDepth: 'immersive',
+    safeZoneMode: 'adaptive',
+    photoLayout: 'polaroid-scatter',
+    photoMotion: 'fade-rise',
+    photoMotionSpeed: 'normal',
+  };
+  try {
+    const parsed = typeof configJson === 'string' ? JSON.parse(configJson) : configJson || {};
+    return {
+      ...defaults,
+      ...parsed,
+      bg: parsed.bg || defaults.bg,
+      bgGradient: parsed.bgGradient || parsed.bg || defaults.bgGradient,
+      accent: parsed.accent || defaults.accent,
+      secondary: parsed.secondary || parsed.accent || defaults.secondary,
+      particle: parsed.particle || defaults.particle,
+      scene3d: parsed.scene3d || defaults.scene3d,
+      atmosphereSpeed: parsed.atmosphereSpeed || defaults.atmosphereSpeed,
+      atmosphereGlow: parsed.atmosphereGlow || defaults.atmosphereGlow,
+      motif: parsed.motif || defaults.motif,
+      pattern: parsed.pattern || defaults.pattern,
+      cardStyle: parsed.cardStyle || defaults.cardStyle,
+      layout: parsed.layout || defaults.layout,
+      recommendedReveal: parsed.recommendedReveal || defaults.recommendedReveal,
+      font: parsed.font || defaults.font,
+      motionIntensity: parsed.motionIntensity || defaults.motionIntensity,
+      interactiveProp: parsed.interactiveProp || defaults.interactiveProp,
+      parallaxDepth: parsed.parallaxDepth || defaults.parallaxDepth,
+      safeZoneMode: parsed.safeZoneMode || defaults.safeZoneMode,
+      photoLayout: parsed.photoLayout || defaults.photoLayout,
+      photoMotion: parsed.photoMotion || defaults.photoMotion,
+      photoMotionSpeed: parsed.photoMotionSpeed || defaults.photoMotionSpeed,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function isLightColor(hex) {
+  if (!hex || !hex.startsWith('#') || hex.length < 7) return false;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62;
+}
+
+export function getSafeTextPalette(cfg) {
+  const lightBg = isLightColor(cfg.bg);
+  const highContrast = cfg.safeZoneMode === 'high-contrast';
+
+  if (lightBg) {
+    return {
+      lightBg: true,
+      primaryText: '#0f172a',
+      mutedText: '#334155',
+      safeSurface: highContrast ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.78)',
+      safeBorder: 'rgba(15, 23, 42, 0.14)',
+      scrimOverlay: highContrast
+        ? 'radial-gradient(circle at 50% 45%, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.12) 70%)'
+        : 'radial-gradient(circle at 50% 45%, rgba(255,255,255,0.28) 0%, transparent 72%)',
+    };
+  }
+
+  return {
+    lightBg: false,
+    primaryText: '#f8fafc',
+    mutedText: '#cbd5e1',
+    safeSurface: highContrast ? 'rgba(9, 9, 15, 0.84)' : 'rgba(13, 11, 22, 0.64)',
+    safeBorder: `${cfg.accent}44`,
+    scrimOverlay: highContrast
+      ? 'radial-gradient(circle at 50% 45%, rgba(5,5,12,0.72) 0%, rgba(5,5,12,0.22) 72%)'
+      : 'radial-gradient(circle at 50% 45%, rgba(8,6,18,0.42) 0%, transparent 72%)',
+  };
+}
+
+export const EMOTION_OPTIONS = [
+  { id: 'smile', label: 'Make them smile', emoji: '😊', desc: 'Warm, cheerful, uplifting energy' },
+  { id: 'emotional', label: 'Make them emotional', emoji: '🥹', desc: 'Deep heartfelt storytelling & memories' },
+  { id: 'special', label: 'Make them feel special', emoji: '✨', desc: 'Royal luxury, golden accents, elegance' },
+  { id: 'surprise', label: 'Surprise them', emoji: '🎁', desc: 'Playful mystery reveal & fireworks' },
+  { id: 'laugh', label: 'Make them laugh', emoji: '😂', desc: 'Bright pop energy & joyful banter' },
+];
+
+export const REVEAL_TYPES = [
+  { id: 'GIFT_BOX', label: 'Open a Gift Box', desc: 'Spring-physics ribbon pull with confetti burst' },
+  { id: 'CANDLES', label: 'Blow Out Candles', desc: 'Tap to blow out glowing candles with smoke wisps' },
+  { id: 'DIYA_LIGHT', label: 'Light Festive Diyas', desc: 'Tap 3 oil lamps to illuminate the blessing' },
+  { id: 'SCRATCH_CARD', label: 'Golden Scratch Foil', desc: 'Rub metallic foil to uncover your message' },
+  { id: 'COUNTDOWN_POP', label: '3-2-1 Fireworks Pop', desc: 'Interactive countdown burst & confetti cannon' },
+  { id: 'WAX_SEAL', label: 'Royal Wax Seal', desc: 'Crack an embossed royal wax monogram seal' },
+  { id: 'ENVELOPE', label: 'Unseal Envelope', desc: 'Tactile flap unfold & letter rise animation' },
+  { id: 'CURTAIN', label: 'Draw Velvet Curtain', desc: 'Spring-damped theatrical curtain reveal' },
+  { id: 'HEART_LOCK', label: 'Unlock Heart Lock', desc: 'Tap to spring open a glowing romantic lock' },
+];
+
+export const INTERACTIVE_PROP_OPTIONS = [
+  { id: 'balloons', label: 'Poppable Balloons', desc: 'Tap floating balloons around the card to pop confetti' },
+  { id: 'fireworks', label: 'Interactive Fireworks', desc: 'Tap anywhere in the sky to launch custom firework bursts' },
+  { id: 'swaying-decor', label: 'Swaying Festive Decor', desc: 'Spring-physics garlands, lanterns & ornaments along top corners' },
+  { id: 'floating-hearts', label: 'Interactive Hearts', desc: 'Tap floating luminous hearts to burst sparkles' },
+  { id: 'color-splash', label: 'Holi Color Splash', desc: 'Tap anywhere to splash vibrant gulal clouds & pigment bursts' },
+  { id: 'all-festive', label: 'Studio All-In-One', desc: 'Swaying garlands + poppable balloons + tap fireworks' },
+  { id: 'none', label: 'Minimal Calm', desc: 'No extra interactive perimeter props' },
+];
+
+export const PARALLAX_OPTIONS = [
+  { id: 'immersive', label: 'Immersive 4-Layer Depth' },
+  { id: 'subtle', label: 'Subtle Gentle Depth' },
+  { id: 'off', label: 'Flat Static Stage' },
+];
+
+export const SAFE_ZONE_OPTIONS = [
+  { id: 'adaptive', label: 'Adaptive Safe-Zone Scrim' },
+  { id: 'high-contrast', label: 'Maximum Contrast Lock' },
+];
+
+export const SCENE_3D_OPTIONS = [
+  { id: 'aurora', label: 'Aurora Ribbons', tag: 'Luminous Waves' },
+  { id: 'bokeh-orbs', label: 'Velvet Bokeh Orbs', tag: 'Cinema Depth' },
+  { id: 'crystal-prisms', label: 'Crystal Gem Prisms', tag: '3D Facets' },
+  { id: 'meteor-shower', label: 'Meteor Shower', tag: 'Shooting Stars' },
+  { id: 'floating-lotus', label: 'Sacred Lotus Glow', tag: 'Festive 3D' },
+  { id: 'galaxy', label: 'Galaxy Spiral', tag: '4-Arm Nebula' },
+  { id: 'fireworks', label: '3D Fireworks', tag: 'Burst Shells' },
+  { id: 'lanterns', label: 'Sky Lanterns', tag: 'Warm Embers' },
+  { id: 'hearts', label: 'Floating Hearts', tag: 'Rose Crystals' },
+  { id: 'rings', label: 'Orbital Rings', tag: 'Golden Orbit' },
+  { id: 'petals', label: 'Swirling Petals', tag: 'Spring Breeze' },
+  { id: 'snowfall', label: 'Snow Crystals', tag: 'Winter Drift' },
+  { id: 'rain', label: 'Monsoon Streaks', tag: 'Rain & Mist' },
+  { id: 'confetti', label: '3D Confetti', tag: 'Tumbling Foil' },
+  { id: 'constellation', label: 'Star Constellation', tag: 'Linked Nodes' },
+];
+
+export const ATMOSPHERE_SPEED_OPTIONS = [
+  { id: 'calm', label: 'Calm Drift' },
+  { id: 'balanced', label: 'Balanced Studio' },
+  { id: 'dynamic', label: 'Dynamic Energy' },
+];
+
+export const ATMOSPHERE_GLOW_OPTIONS = [
+  { id: 'soft', label: 'Soft Ambient' },
+  { id: 'studio', label: 'Studio Radiance' },
+  { id: 'vivid', label: 'Vivid Bloom' },
+];
+
+export const ATMOSPHERE_MOOD_PRESETS = [
+  { id: 'cinema-bokeh', label: 'Cinema Bokeh', scene3d: 'bokeh-orbs', atmosphereSpeed: 'calm', atmosphereGlow: 'studio' },
+  { id: 'royal-crystal', label: 'Royal Crystal', scene3d: 'crystal-prisms', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
+  { id: 'celestial-night', label: 'Meteor Night', scene3d: 'meteor-shower', atmosphereSpeed: 'dynamic', atmosphereGlow: 'vivid' },
+  { id: 'festive-lotus', label: 'Sacred Glow', scene3d: 'floating-lotus', atmosphereSpeed: 'calm', atmosphereGlow: 'vivid' },
+  { id: 'monsoon-cozy', label: 'Monsoon Mist', scene3d: 'rain', atmosphereSpeed: 'balanced', atmosphereGlow: 'soft' },
+];
+
+export const CARD_STYLE_OPTIONS = [
+  { id: 'glass', label: 'Frosted Glass' },
+  { id: 'royal-frame', label: 'Royal Filigree' },
+  { id: 'polaroid', label: 'Polaroid Scrapbook' },
+  { id: 'neon-cyber', label: 'Cyber Neon' },
+  { id: 'editorial', label: 'Editorial Magazine' },
+  { id: 'parchment', label: 'Warm Parchment' },
+  { id: 'cinema-letterbox', label: 'Cinema Letterbox' },
+];
+
+export const LAYOUT_OPTIONS = [
+  { id: 'centered', label: 'Centered Stage' },
+  { id: 'split-showcase', label: 'Split Showcase' },
+  { id: 'storybook', label: 'Storybook Chapters' },
+  { id: 'marquee', label: 'Bold Marquee' },
+];
+
+export const PATTERN_OPTIONS = [
+  { id: 'none', label: 'Clean' },
+  { id: 'bokeh', label: 'Soft Bokeh' },
+  { id: 'mandala', label: 'Mandala Lace' },
+  { id: 'kolam', label: 'Tamil Kolam' },
+  { id: 'grid', label: 'Cyber Grid' },
+  { id: 'dots', label: 'Polka Stardust' },
+  { id: 'stripes', label: 'Gala Rays' },
+  { id: 'waves', label: 'Silk Waves' },
+];
+
+export const PARTICLE_OPTIONS = [
+  { id: 'confetti', label: 'Confetti' },
+  { id: 'hearts', label: 'Hearts' },
+  { id: 'flowers', label: 'Blossoms' },
+  { id: 'stars', label: 'Stars' },
+  { id: 'fireworks', label: 'Fireworks' },
+  { id: 'diyas', label: 'Festive Diyas' },
+  { id: 'snow', label: 'Snowflakes' },
+  { id: 'golddust', label: 'Gold Dust' },
+  { id: 'sparkles', label: 'Sparkles' },
+  { id: 'leaves', label: 'Botanical Leaves' },
+  { id: 'bubbles', label: 'Dream Bubbles' },
+  { id: 'raindrops', label: 'Raindrops' },
+  { id: 'colorsplash', label: 'Holi Gulal Splash' },
+];
+
+export const MOTIF_OPTIONS = [
+  { id: 'cake-sparkle', label: 'Celebration Crown & Sparkle' },
+  { id: 'balloons-pop', label: 'Floating Balloons' },
+  { id: 'cinema-spotlight', label: 'Cinema Reels' },
+  { id: 'constellation-orb', label: 'Celestial Orb' },
+  { id: 'golden-rings', label: 'Intertwined Rings' },
+  { id: 'velvet-drape', label: 'Velvet Drape' },
+  { id: 'mandap-arch', label: 'Palace Mandap Arch' },
+  { id: 'floral-garland', label: 'Marigold Garland' },
+  { id: 'arabesque-arch', label: 'Arabesque Arch' },
+  { id: 'polaroid-collage', label: 'Snapshot Frame' },
+  { id: 'cassette-retro', label: 'Retro Mixtape' },
+  { id: 'rose-silhouette', label: 'Rose & Vines' },
+  { id: 'eiffel-bokeh', label: 'Twilight Horizon' },
+  { id: 'laurel-crest', label: 'Laurel Crest' },
+  { id: 'grad-cap', label: 'Academic Horizon' },
+  { id: 'diya-lamps', label: 'Glowing Diya Lamps' },
+  { id: 'rangoli-mandala', label: 'Rangoli Mandala' },
+  { id: 'tamil-kolam', label: 'Tamil Kolam' },
+  { id: 'sugarcane-sun', label: 'Harvest Sun & Cane' },
+  { id: 'pine-ornaments', label: 'Winter Pines' },
+  { id: 'holiday-wreath', label: 'Holiday Wreath' },
+  { id: 'midnight-clock', label: 'Midnight Countdown' },
+  { id: 'champagne-rays', label: 'Champagne Rays' },
+  { id: 'heritage-frame', label: 'Heritage Hearth' },
+  { id: 'botanical-leaves', label: 'Botanical Foliage' },
+  { id: 'origami-crane', label: 'Golden Origami' },
+  { id: 'trophy-burst', label: 'Trophy Burst' },
+  { id: 'ribbon-banner', label: 'Milestone Ribbon' },
+  { id: 'cloud-cradle', label: 'Pastel Clouds & Moon' },
+  { id: 'bunting-flags', label: 'Festive Bunting' },
+  { id: 'key-hearth', label: 'Golden Key & Home' },
+  { id: 'moon-crescent', label: 'Crescent & Lantern' },
+  { id: 'pookalam-kasavu', label: 'Onam Pookalam & Kasavu' },
+  { id: 'rakhi-thread', label: 'Sacred Rakhi Thread' },
+  { id: 'holi-splash', label: 'Holi Gulal Splash' },
+  { id: 'monsoon-rain', label: 'Monsoon Rain Clouds' },
+  { id: 'vinyl-record', label: 'Vintage Vinyl & Melodies' },
+  { id: 'twin-stars', label: 'Twin Constellation Stars' },
+  { id: 'golden-quill', label: 'Mentor Golden Quill' },
+  { id: 'sunlit-tea', label: 'Sunlit Teacup & Flowers' },
+];
+
+export const FONT_OPTIONS = [
+  'Playfair Display',
+  'Cormorant Garamond',
+  'Space Grotesk',
+  'Plus Jakarta Sans',
+  'Fredoka',
+  'Noto Sans Tamil',
+  'Noto Sans Devanagari',
+  'Noto Sans Malayalam',
+  'Noto Sans Telugu',
+];
+
+export const PALETTE_PRESETS = [
+  { name: 'Royal Noir & Gold', bg: '#0f0c14', bgGradient: 'radial-gradient(circle at 20% 20%, #2d1b4e 0%, #0f0c14 60%, #1a1205 100%)', accent: '#d4af37', secondary: '#f59e0b' },
+  { name: 'Crimson Velvet', bg: '#2a0813', bgGradient: 'radial-gradient(circle at 50% 0%, #701a32 0%, #2a0813 60%, #140308 100%)', accent: '#fb7185', secondary: '#fcd34d' },
+  { name: 'Emerald Noor', bg: '#022c22', bgGradient: 'radial-gradient(circle at 50% 15%, #065f46 0%, #022c22 65%, #01130e 100%)', accent: '#fbbf24', secondary: '#34d399' },
+  { name: 'Cyber Neon', bg: '#050214', bgGradient: 'linear-gradient(135deg, #050214 0%, #311042 45%, #082f49 100%)', accent: '#22d3ee', secondary: '#f43f5e' },
+  { name: 'Diwali Saffron', bg: '#240a03', bgGradient: 'radial-gradient(circle at 50% 20%, #9a3412 0%, #240a03 65%, #120401 100%)', accent: '#f59e0b', secondary: '#fb7185' },
+  { name: 'Ivory Champagne', bg: '#fdfbf7', bgGradient: 'radial-gradient(circle at 50% 15%, #fef3c7 0%, #fdfbf7 60%, #f5efe6 100%)', accent: '#b45309', secondary: '#db2777' },
+  { name: 'Blush Pastel', bg: '#fff1f5', bgGradient: 'linear-gradient(135deg, #fff1f5 0%, #ffe4e6 50%, #fdf4ff 100%)', accent: '#ec4899', secondary: '#a855f7' },
+  { name: 'Cloud Nursery', bg: '#eff6ff', bgGradient: 'linear-gradient(155deg, #eff6ff 0%, #fce7f3 50%, #fef9c3 100%)', accent: '#3b82f6', secondary: '#ec4899' },
+  { name: 'Holi Rainbow Gulal', bg: '#1e1035', bgGradient: 'radial-gradient(circle at 20% 25%, #be185d 0%, #1e1035 55%, #0e7490 100%)', accent: '#facc15', secondary: '#ec4899' },
+  { name: 'Onam Kasavu Gold', bg: '#fffbeb', bgGradient: 'radial-gradient(circle at 50% 15%, #fef3c7 0%, #fffbeb 62%, #ecfccb 100%)', accent: '#b45309', secondary: '#15803d' },
+];
+
+export const STICKER_PRESETS = [
+  'Made With Love',
+  'Birthday Legend',
+  'Forever & Always',
+  'Festival of Lights',
+  'Pongalo Pongal',
+  'Eid Mubarak',
+  'Warm New Home',
+  'Little Miracle',
+  'Class of Honor',
+  'Cheers to 2027',
+  'Day One Crew',
+  'Grateful Heart',
+  'Happy Onam',
+  'Happy Holi',
+  'Forever Rakhi Bond',
+  'Best Parent Ever',
+  'Best Mentor Ever',
+  'Speedy Recovery',
+  'Next Big Adventure',
+  'Thinking of You',
+];
+
+export const LANGUAGES = ['English', 'Tamil', 'Hindi', 'Malayalam', 'Telugu'];
+
+export const TONES = ['Emotional', 'Warm & Heartfelt', 'Funny & Playful', 'Romantic', 'Poetic', 'Formal & Respectful'];
+
+export function safeParseJsonArray(jsonStr, fallback = []) {
+  if (!jsonStr) return fallback;
+  if (Array.isArray(jsonStr)) return jsonStr;
+  try {
+    const parsed = JSON.parse(jsonStr);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function safeParseJsonObject(jsonStr, fallback = {}) {
+  if (!jsonStr) return fallback;
+  if (typeof jsonStr === 'object' && !Array.isArray(jsonStr)) return jsonStr;
+  try {
+    const parsed = JSON.parse(jsonStr);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export const MAX_PHOTOS_PER_GREETING = 10;
+
+export const PHOTO_FILTERS = [
+  { id: 'none', label: 'Original', css: 'none' },
+  { id: 'golden-hour', label: 'Golden Hour', css: 'sepia(0.28) saturate(1.35) brightness(1.04)' },
+  { id: 'vintage-film', label: 'Vintage Film', css: 'sepia(0.45) contrast(1.08) brightness(0.95)' },
+  { id: 'bw-noir', label: 'B&W Noir', css: 'grayscale(1) contrast(1.18)' },
+  { id: 'dreamy-soft', label: 'Dreamy Glow', css: 'brightness(1.08) saturate(1.15) contrast(0.94)' },
+];
+
+export const PHOTO_FRAME_STYLES = [
+  { id: 'clean', label: 'Modern Rounded' },
+  { id: 'polaroid', label: 'Polaroid Print' },
+  { id: 'film-strip', label: 'Cinema Film Strip' },
+  { id: 'arch', label: 'Royal Palace Arch' },
+];
+
+export const PHOTO_LAYOUT_THEMES = [
+  { id: 'polaroid-scatter', label: 'Scrapbook Polaroids', desc: 'Alternating tilted Polaroid prints revealed on scroll' },
+  { id: 'bento-collage', label: 'Editorial Bento', desc: 'Magazine collage grid balancing 1–10 memories cleanly' },
+  { id: 'filmstrip-reel', label: '35mm Filmstrip', desc: 'Swipeable perforated cinema strip for memory reels' },
+  { id: 'arch-gallery', label: 'Royal Palace Arches', desc: 'Arched heritage portraits accented with theme glow' },
+  { id: 'timeline-zig', label: 'Memory Path Timeline', desc: 'Alternating journey connected by a glowing spine' },
+  { id: 'carousel-classic', label: 'Single Focus Deck', desc: 'Classic compact swipe deck inside the main stage' },
+];
+
+export const PHOTO_MOTION_OPTIONS = [
+  { id: 'fade-rise', label: 'Fade & Rise', desc: 'Staggered smooth glide upward as you scroll' },
+  { id: 'float-drift', label: 'Dreamy Float', desc: 'Gentle alternating weightless hover wave' },
+  { id: 'tilt-3d', label: '3D Tilt & Zoom', desc: 'Interactive 3D perspective tilt with soft zoom' },
+  { id: 'polaroid-drop', label: 'Polaroid Snap Drop', desc: 'Playful spring drop landing with alternating tilt' },
+  { id: 'flip-reveal', label: '3D Card Flip', desc: 'Dimensional flip-in reveal on scroll' },
+  { id: 'calm-still', label: 'Calm Static', desc: 'Clean instant fade with minimal motion' },
+];
+
+export const PHOTO_MOTION_SPEEDS = [
+  { id: 'gentle', label: 'Gentle Slow' },
+  { id: 'normal', label: 'Studio Normal' },
+  { id: 'lively', label: 'Lively Dynamic' },
+];
+
+export const GIFT_STYLES = [
+  { id: 'gold-envelope', label: 'Royal Gold Envelope' },
+  { id: 'red-packet', label: 'Festive Red Packet / Shagun' },
+  { id: 'gift-voucher', label: 'Luxury Gift Voucher' },
+];
+
+export function downloadCalendarIcs({ title, description = '', startIso, location = '', url = '' }) {
+  const start = startIso ? new Date(startIso) : new Date();
+  const end = new Date(start.getTime() + 60 * 60 * 1000);
+  const fmt = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const esc = (s) => String(s || '').replace(/\n/g, '\\n').replace(/,/g, '\\,');
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//WISHORA//Celebration Reminder//EN',
+    'BEGIN:VEVENT',
+    `UID:wishora-${Date.now()}@wishora`,
+    `DTSTAMP:${fmt(new Date())}`,
+    `DTSTART:${fmt(start)}`,
+    `DTEND:${fmt(end)}`,
+    `SUMMARY:${esc(title)}`,
+    `DESCRIPTION:${esc(description)}${url ? `\\nOpen: ${url}` : ''}`,
+    location ? `LOCATION:${esc(location)}` : '',
+    url ? `URL:${url}` : '',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].filter(Boolean);
+
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${(title || 'celebration').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`;
+  a.click();
+}

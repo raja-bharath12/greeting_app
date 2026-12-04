@@ -1,0 +1,1866 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Palette, Sliders, User, MessageSquare, Image as ImageIcon, Music, Sparkles,
+  Wand2, RefreshCw, Languages, Upload, ArrowUp, ArrowDown, Trash2,
+  Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, RotateCcw, ShieldCheck, Volume2
+} from 'lucide-react';
+import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
+import { wishoraApi } from '../../services/api';
+import {
+  LANGUAGES,
+  TONES,
+  REVEAL_TYPES,
+  EMOTION_OPTIONS,
+  STICKER_PRESETS,
+  MAX_PHOTOS_PER_GREETING,
+  PHOTO_FILTERS,
+  PHOTO_FRAME_STYLES,
+  PHOTO_LAYOUT_THEMES,
+  PHOTO_MOTION_OPTIONS,
+  PHOTO_MOTION_SPEEDS,
+  GIFT_STYLES,
+  parseThemeConfig,
+  isLightColor,
+  safeParseJsonArray,
+  safeParseJsonObject,
+} from '../../utils/themeUtils';
+import GreetingExperiencePlayer from '../Animations/GreetingExperiencePlayer';
+import OccasionMotifOverlay from '../Animations/OccasionMotifOverlay';
+import ShareModal from './ShareModal';
+import ThemeDesignerPanel from './ThemeDesignerPanel';
+import {
+  VOICE_CATALOG,
+  buildVoiceSampleText,
+  getVoicesForLanguage,
+  resolveVoicePreset,
+  speakWithBrowserVoice,
+  switchLanguageKeepGender,
+} from '../../utils/voiceUtils';
+
+function VoicePresetPicker({
+  draft,
+  updateDraft,
+  previewingVoice,
+  previewLoading,
+  onTogglePreview,
+  voiceNotice,
+  compact = false,
+}) {
+  const langVoices = getVoicesForLanguage(draft.language);
+  const activePreset = resolveVoicePreset(draft.voiceId, draft.language);
+
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.03] p-4 space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-amber-500">
+            AI Voice Narration • {draft.language}
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Choose a Male or Female voice across English, Tamil, Hindi, Malayalam, or Telugu.
+          </p>
+        </div>
+
+        <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+          <input
+            type="checkbox"
+            checked={draft.voiceNarrationEnabled}
+            onChange={(e) => updateDraft({ voiceNarrationEnabled: e.target.checked })}
+            className="accent-amber-400"
+          />
+          Enable Voice Narration
+        </label>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {langVoices.map((voice) => {
+          const selected = activePreset.id === voice.id;
+          const isFemale = voice.gender === 'FEMALE';
+          return (
+            <button
+              key={voice.id}
+              type="button"
+              onClick={() =>
+                updateDraft({
+                  voiceId: voice.id,
+                  voiceNarrationEnabled: true,
+                })
+              }
+              className={`flex items-start justify-between gap-2 rounded-xl border p-3 text-left transition ${
+                selected
+                  ? 'border-amber-400 bg-amber-400/15 shadow-sm'
+                  : 'border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.03] hover:border-amber-400/40'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                      isFemale
+                        ? 'bg-rose-500/15 text-rose-500 dark:text-rose-300'
+                        : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
+                    }`}
+                  >
+                    {isFemale ? 'Female' : 'Male'}
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400">{voice.langCode}</span>
+                </div>
+                <p className="mt-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                  {voice.name}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {voice.description}
+                </p>
+              </div>
+              {selected && <Check className="mt-1 h-4 w-4 shrink-0 text-amber-400" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        {!compact && (
+          <div className="flex items-center gap-2">
+            <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              All 5 Languages:
+            </label>
+            <select
+              value={activePreset.id}
+              onChange={(e) => {
+                const picked = resolveVoicePreset(e.target.value, draft.language);
+                updateDraft({
+                  language: picked.language,
+                  voiceId: picked.id,
+                  voiceNarrationEnabled: true,
+                });
+              }}
+              className="rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium focus:border-amber-400 focus:outline-none"
+            >
+              {VOICE_CATALOG.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.language} • {v.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <button
+          type="button"
+          disabled={previewLoading}
+          onClick={onTogglePreview}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+            previewingVoice
+              ? 'bg-rose-500 text-white'
+              : 'border border-amber-400/40 bg-amber-400/15 text-amber-600 hover:bg-amber-400/25 dark:text-amber-300'
+          }`}
+        >
+          {previewLoading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : previewingVoice ? (
+            <Square className="h-3.5 w-3.5" />
+          ) : (
+            <Volume2 className="h-3.5 w-3.5" />
+          )}
+          {previewLoading
+            ? 'Generating Voice...'
+            : previewingVoice
+            ? 'Stop Voice Preview'
+            : `Preview ${activePreset.name}`}
+        </button>
+      </div>
+
+      {voiceNotice && (
+        <p className="text-[11px] text-amber-600 dark:text-amber-300">{voiceNotice}</p>
+      )}
+    </div>
+  );
+}
+
+const STEPS = [
+  { id: 1, label: 'Occasion & Theme', icon: Palette },
+  { id: 2, label: 'Theme Mixer', icon: Sliders },
+  { id: 3, label: 'Recipient & Badges', icon: User },
+  { id: 4, label: 'Message & Story', icon: MessageSquare },
+  { id: 5, label: 'Photographs', icon: ImageIcon },
+  { id: 6, label: 'Audio & Voice', icon: Music },
+  { id: 7, label: 'Reveal & Publish', icon: Sparkles },
+];
+
+export default function GreetingEditor() {
+  const { draft, updateDraft } = useGreetingDraft();
+  const [step, setStep] = useState(1);
+  const [occasions, setOccasions] = useState([]);
+  const [occasionThemes, setOccasionThemes] = useState([]);
+  const [musicList, setMusicList] = useState([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiDesignLoading, setAiDesignLoading] = useState(false);
+  const [captionIdeas, setCaptionIdeas] = useState([]);
+  const [voiceLoading, setVoiceLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [videoJob, setVideoJob] = useState(null);
+  const [publishedGreeting, setPublishedGreeting] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [statusNote, setStatusNote] = useState('');
+
+  // Live Preview Stage controls
+  const [previewRevealMode, setPreviewRevealMode] = useState(false);
+  const [previewResetKey, setPreviewResetKey] = useState(0);
+  const [showSafeZoneGuide, setShowSafeZoneGuide] = useState(false);
+
+  // Stickers & Chapters inputs
+  const [customSticker, setCustomSticker] = useState('');
+  const [newChapter, setNewChapter] = useState({ title: '', date: '', note: '' });
+
+  // Personal voice recording & voice preview state
+  const [recording, setRecording] = useState(false);
+  const [previewingVoice, setPreviewingVoice] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const previewAudioRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const chunksRef = useRef([]);
+
+  // Publish privacy & link options
+  const [linkPassword, setLinkPassword] = useState('');
+  const [expiresDays, setExpiresDays] = useState('');
+  const [customSlug, setCustomSlug] = useState('');
+
+  useEffect(() => {
+    wishoraApi.getOccasions().then(setOccasions).catch(() => {});
+    wishoraApi.getMusic().then(setMusicList).catch(() => {});
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+    }
+    return () => {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!draft.occasionId) return;
+    wishoraApi
+      .getThemes({ occasionId: draft.occasionId })
+      .then((list) => {
+        setOccasionThemes(list);
+      })
+      .catch(() => {});
+  }, [draft.occasionId]);
+
+  const effectiveThemeConfigJson = draft.customThemeConfigJson || draft.themeConfigJson;
+  const effectiveCfg = parseThemeConfig(effectiveThemeConfigJson);
+  const chapters = safeParseJsonArray(draft.chaptersJson, []);
+  const stickers = safeParseJsonArray(draft.stickersJson, []);
+
+  const patchStudioConfig = (patch) => {
+    const next = { ...effectiveCfg, ...patch };
+    updateDraft({ customThemeConfigJson: JSON.stringify(next) });
+  };
+
+  const handleSelectOccasionInStudio = async (occ) => {
+    updateDraft({
+      occasionId: occ.id,
+      occasionSlug: occ.slug,
+      occasionName: occ.name,
+    });
+    try {
+      const list = await wishoraApi.getThemes({ occasionId: occ.id });
+      setOccasionThemes(list);
+      if (list.length > 0) {
+        handleSelectThemeInStudio(list[0], occ);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSelectThemeInStudio = (theme, occOverride = null) => {
+    const cfg = parseThemeConfig(theme.configJson);
+    const matchingTrack = musicList.find((m) => m.id === theme.recommendedMusicId);
+    updateDraft({
+      occasionId: occOverride ? occOverride.id : theme.occasionId,
+      occasionSlug: occOverride ? occOverride.slug : theme.occasionSlug || draft.occasionSlug,
+      occasionName: occOverride ? occOverride.name : theme.occasionName,
+      themeId: theme.id,
+      themeName: theme.name,
+      themeConfigJson: theme.configJson,
+      customThemeConfigJson: '',
+      experienceType: theme.experienceType,
+      surpriseRevealType: cfg.recommendedReveal || draft.surpriseRevealType,
+      musicId: theme.recommendedMusicId || draft.musicId,
+      musicTitle: matchingTrack ? matchingTrack.title : draft.musicTitle,
+      musicAudioUrl: matchingTrack ? matchingTrack.audioUrl : draft.musicAudioUrl,
+    });
+    setStatusNote(`Applied "${theme.name}" theme with ${cfg.scene3d} 3D scene & ${cfg.cardStyle} frame.`);
+  };
+
+  const handleAiAutoStyle = async () => {
+    setErrorMsg('');
+    setAiDesignLoading(true);
+    try {
+      const res = await wishoraApi.suggestDesign({
+        occasion: draft.occasionName || 'Birthday',
+        emotion: draft.emotion,
+        relationship: draft.relationship,
+        tone: draft.tone,
+        language: draft.language,
+        recipientName: draft.recipientName || 'Friend',
+        senderName: draft.senderName || 'You',
+      });
+      updateDraft({
+        themeId: res.recommendedThemeId || draft.themeId,
+        themeName: res.recommendedThemeName || draft.themeName,
+        themeConfigJson: res.themeConfigJson || draft.themeConfigJson,
+        customThemeConfigJson: '',
+        surpriseRevealType: res.suggestedRevealType || draft.surpriseRevealType,
+        message: draft.message.trim() ? draft.message : res.suggestedMessage,
+        secretMessage: draft.secretMessage.trim() ? draft.secretMessage : res.suggestedSecretMessage,
+      });
+      setCaptionIdeas(res.captionIdeas || []);
+      setStatusNote(
+        `AI Studio matched "${res.recommendedThemeName}" + ${res.suggestedRevealType} reveal (${res.mode} mode).`
+      );
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || 'AI Design Studio is temporarily unavailable.');
+    } finally {
+      setAiDesignLoading(false);
+    }
+  };
+
+  const handleAiMessage = async (action) => {
+    if (!draft.recipientName.trim()) {
+      setErrorMsg('Please enter the recipient name in Step 3 first.');
+      setStep(3);
+      return;
+    }
+    setErrorMsg('');
+    setAiLoading(true);
+    try {
+      const res = await wishoraApi.generateAiMessage({
+        occasion: draft.occasionName || 'Birthday',
+        recipientName: draft.recipientName,
+        senderName: draft.senderName || 'Your Friend',
+        relationship: draft.relationship,
+        tone: draft.tone,
+        language: draft.language,
+        action,
+        existingMessage: draft.message,
+      });
+      updateDraft({ message: res.message });
+      setStatusNote(`Generated via ${res.provider} (${res.mode} mode)`);
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || 'AI message service is temporarily unavailable.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleGenerateVoice = async () => {
+    if (!draft.message.trim()) {
+      setErrorMsg('Please add a greeting message before generating voice narration.');
+      return;
+    }
+    setErrorMsg('');
+    setVoiceLoading(true);
+    const activePreset = resolveVoicePreset(draft.voiceId, draft.language);
+    try {
+      const res = await wishoraApi.generateAiVoice({
+        text: draft.message,
+        voiceId: activePreset.id,
+        language: draft.language,
+        gender: activePreset.gender,
+      });
+      updateDraft({
+        voiceNarrationEnabled: true,
+        voiceId: res.voiceId || activePreset.id,
+        voiceAudioUrl: res.audioUrl,
+      });
+      setStatusNote(res.note || `Narration ready (${res.provider})`);
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || 'Could not generate voice narration.');
+    } finally {
+      setVoiceLoading(false);
+    }
+  };
+
+  const stopVoicePreview = () => {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setPreviewingVoice(false);
+  };
+
+  const handleToggleVoicePreview = async () => {
+    if (previewingVoice) {
+      stopVoicePreview();
+      return;
+    }
+
+    const activePreset = resolveVoicePreset(draft.voiceId, draft.language);
+    const sampleText =
+      draft.message?.trim() ||
+      buildVoiceSampleText(draft.language, draft.recipientName, draft.senderName, draft.occasionName);
+
+    setVoiceNotice('');
+    setPreviewLoading(true);
+
+    try {
+      const res = await wishoraApi.generateAiVoice({
+        text: sampleText,
+        voiceId: activePreset.id,
+        language: draft.language,
+        gender: activePreset.gender,
+      });
+
+      if (res?.audioUrl && !res.audioUrl.includes('-dev-chime')) {
+        const audio = new Audio(res.audioUrl);
+        previewAudioRef.current = audio;
+        setPreviewingVoice(true);
+        setVoiceNotice(`Playing ${activePreset.language} • ${activePreset.name} (${res.provider}).`);
+        audio.onended = () => stopVoicePreview();
+        audio.onerror = () => stopVoicePreview();
+        await audio.play();
+        return;
+      }
+    } catch {
+      // Fall back to browser speech synthesis below
+    } finally {
+      setPreviewLoading(false);
+    }
+
+    setPreviewingVoice(true);
+    const res = speakWithBrowserVoice({
+      text: sampleText,
+      language: draft.language,
+      voiceId: activePreset.id,
+      onEnd: () => setPreviewingVoice(false),
+      onError: () => setPreviewingVoice(false),
+    });
+
+    if (!res.supported) {
+      setPreviewingVoice(false);
+      setVoiceNotice('Browser speech synthesis is unavailable here; Cloud TTS / recorded audio will play instead.');
+    } else if (!res.matchedVoice) {
+      setVoiceNotice(
+        `Saved ${activePreset.language} • ${activePreset.name}. No local ${activePreset.langCode} voice pack found in this browser.`
+      );
+    } else {
+      setVoiceNotice(`Previewing ${activePreset.language} • ${activePreset.name} (${res.matchedVoiceName}).`);
+    }
+  };
+
+  const toggleRecording = async () => {
+    if (recording) {
+      mediaRecorderRef.current?.stop();
+      setRecording(false);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      recorder.onstop = async () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        stream.getTracks().forEach((t) => t.stop());
+        const file = new File([blob], `voice-${Date.now()}.webm`, { type: 'audio/webm' });
+        try {
+          const uploaded = await wishoraApi.uploadMedia(file, 'voice');
+          updateDraft({ customVoiceUrl: uploaded.url, voiceNarrationEnabled: true });
+          setStatusNote('Personal voice recording attached.');
+        } catch {
+          const localUrl = URL.createObjectURL(blob);
+          updateDraft({ customVoiceUrl: localUrl, voiceNarrationEnabled: true });
+          setStatusNote('Personal voice recorded locally.');
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      setErrorMsg('Microphone permission denied or unsupported in this browser.');
+    }
+  };
+
+  const handlePhotoUpload = async (e) => {
+    const rawFiles = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!rawFiles.length) return;
+
+    const remainingSlots = MAX_PHOTOS_PER_GREETING - draft.media.length;
+    if (remainingSlots <= 0) {
+      setErrorMsg(`Maximum ${MAX_PHOTOS_PER_GREETING} photographs allowed per greeting. Remove one to add another.`);
+      return;
+    }
+
+    const files = rawFiles.slice(0, remainingSlots);
+    if (rawFiles.length > remainingSlots) {
+      setStatusNote(`Added ${files.length} photo(s) to stay within the ${MAX_PHOTOS_PER_GREETING}-photo limit.`);
+    }
+
+    setUploading(true);
+    setErrorMsg('');
+    try {
+      const uploadedItems = [];
+      for (const file of files) {
+        try {
+          const asset = await wishoraApi.uploadMedia(file, 'photos');
+          uploadedItems.push({
+            mediaType: 'PHOTO',
+            mediaUrl: asset.url,
+            storageKey: asset.key,
+            caption: '',
+            sortOrder: draft.media.length + uploadedItems.length,
+            fileSizeBytes: asset.sizeBytes,
+            mimeType: asset.mimeType,
+            filterPreset: 'none',
+            frameStyle: 'clean',
+            stickerTag: '',
+          });
+        } catch {
+          const localUrl = URL.createObjectURL(file);
+          uploadedItems.push({
+            mediaType: 'PHOTO',
+            mediaUrl: localUrl,
+            caption: '',
+            sortOrder: draft.media.length + uploadedItems.length,
+            filterPreset: 'none',
+            frameStyle: 'clean',
+            stickerTag: '',
+          });
+        }
+      }
+      updateDraft((prev) => ({ ...prev, media: [...prev.media, ...uploadedItems] }));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const movePhoto = (idx, dir) => {
+    const next = [...draft.media];
+    const target = idx + dir;
+    if (target < 0 || target >= next.length) return;
+    [next[idx], next[target]] = [next[target], next[idx]];
+    updateDraft({ media: next.map((m, i) => ({ ...m, sortOrder: i })) });
+  };
+
+  const toggleSticker = (label) => {
+    const next = stickers.includes(label)
+      ? stickers.filter((s) => s !== label)
+      : [...stickers, label];
+    updateDraft({ stickersJson: JSON.stringify(next) });
+  };
+
+  const addCustomSticker = () => {
+    const trimmed = customSticker.trim();
+    if (!trimmed) return;
+    if (!stickers.includes(trimmed)) {
+      updateDraft({ stickersJson: JSON.stringify([...stickers, trimmed]) });
+    }
+    setCustomSticker('');
+  };
+
+  const addChapter = () => {
+    if (!newChapter.title.trim() || !newChapter.note.trim()) return;
+    const next = [...chapters, { ...newChapter }];
+    updateDraft({ chaptersJson: JSON.stringify(next) });
+    setNewChapter({ title: '', date: '', note: '' });
+  };
+
+  const removeChapter = (idx) => {
+    const next = chapters.filter((_, i) => i !== idx);
+    updateDraft({ chaptersJson: JSON.stringify(next) });
+  };
+
+  const eventCfg = safeParseJsonObject(draft.eventConfigJson, {});
+  const giftCfg = safeParseJsonObject(draft.giftConfigJson, {});
+
+  const patchEventCfg = (patch) => {
+    const next = { ...eventCfg, ...patch };
+    updateDraft({ eventConfigJson: JSON.stringify(next) });
+  };
+
+  const patchGiftCfg = (patch) => {
+    const next = { ...giftCfg, ...patch };
+    updateDraft({ giftConfigJson: JSON.stringify(next) });
+  };
+
+  const applyTimeCapsulePreset = (type) => {
+    const now = new Date();
+    let target = new Date(now);
+    if (type === 'midnight') {
+      target.setDate(now.getDate() + 1);
+      target.setHours(0, 0, 0, 0);
+    } else if (type === 'month') {
+      target.setMonth(now.getMonth() + 1);
+    } else if (type === 'year') {
+      target.setFullYear(now.getFullYear() + 1);
+    }
+    const localIso = new Date(target.getTime() - target.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+    updateDraft({ scheduledAt: localIso });
+    setStatusNote(`Scheduled Time-Capsule unlock for ${target.toLocaleString()}.`);
+  };
+
+  const saveAndPublish = async (asDraftOnly = false) => {
+    if (!draft.recipientName.trim() || !draft.senderName.trim()) {
+      setStep(3);
+      setErrorMsg('Please enter both Recipient Name and Your Name (Step 3) before publishing.');
+      return;
+    }
+    if (!draft.message.trim()) {
+      setStep(4);
+      setErrorMsg('Please write or AI-generate a greeting message (Step 4) before publishing.');
+      return;
+    }
+    setPublishing(true);
+    setErrorMsg('');
+    try {
+      const payload = {
+        occasionId: draft.occasionId || 1,
+        themeId: draft.themeId || 1,
+        musicId: draft.musicId || null,
+        recipientName: draft.recipientName,
+        senderName: draft.senderName,
+        relationship: draft.relationship,
+        tone: draft.tone,
+        language: draft.language,
+        emotion: draft.emotion,
+        message: draft.message,
+        secretMessage: draft.secretMessage || null,
+        surpriseRevealType: draft.surpriseRevealType,
+        experienceType: draft.experienceType,
+        voiceNarrationEnabled: draft.voiceNarrationEnabled,
+        voiceId: draft.voiceId,
+        voiceAudioUrl: draft.voiceAudioUrl || null,
+        customVoiceUrl: draft.customVoiceUrl || null,
+        videoResolution: draft.videoResolution,
+        videoAspectRatio: draft.videoAspectRatio,
+        durationSeconds: Number(draft.durationSeconds) || 30,
+        scheduledAt: draft.scheduledAt ? new Date(draft.scheduledAt).toISOString() : null,
+        media: draft.media,
+        customThemeConfigJson: draft.customThemeConfigJson || null,
+        chaptersJson: draft.chaptersJson || null,
+        stickersJson: draft.stickersJson || null,
+        eventConfigJson: draft.eventConfigJson || null,
+        giftConfigJson: draft.giftConfigJson || null,
+      };
+
+      const saved = draft.id
+        ? await wishoraApi.updateGreeting(draft.id, payload)
+        : await wishoraApi.createGreeting(payload);
+
+      updateDraft({ id: saved.id });
+
+      if (asDraftOnly) {
+        setStatusNote('Draft saved to your account with custom theme design.');
+        return;
+      }
+
+      if (draft.experienceType === 'CINEMATIC') {
+        const job = await wishoraApi.generateVideo({
+          greetingId: saved.id,
+          resolution: draft.videoResolution,
+          aspectRatio: draft.videoAspectRatio,
+          durationSeconds: Number(draft.durationSeconds) || 30,
+        });
+        setVideoJob(job);
+        pollJob(job.jobUuid);
+      }
+
+      const expiresAt = expiresDays
+        ? new Date(Date.now() + Number(expiresDays) * 86400000).toISOString()
+        : null;
+
+      const published = await wishoraApi.publishGreeting(saved.id, {
+        isPublic: true,
+        password: linkPassword || null,
+        expiresAt,
+        customSlug: customSlug.trim() || null,
+      });
+      setPublishedGreeting(published);
+      if (published?.sharedLink?.slug) {
+        try {
+          const existing = JSON.parse(localStorage.getItem('wishora_recent_links') || '[]');
+          const entry = {
+            id: published.id,
+            slug: published.sharedLink.slug,
+            recipientName: published.recipientName,
+            senderName: published.senderName,
+            occasionName: published.occasionName,
+            themeName: published.themeName,
+            createdAt: new Date().toISOString(),
+          };
+          const updated = [entry, ...existing.filter((x) => x.slug !== entry.slug)].slice(0, 20);
+          localStorage.setItem('wishora_recent_links', JSON.stringify(updated));
+        } catch {
+          // ignore localStorage errors
+        }
+      }
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || 'Failed to save or publish greeting.');
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const pollJob = (jobUuid) => {
+    const interval = setInterval(async () => {
+      try {
+        const latest = await wishoraApi.getVideoJob(jobUuid);
+        setVideoJob(latest);
+        if (latest.status === 'COMPLETED' || latest.status === 'FAILED') {
+          clearInterval(interval);
+        }
+      } catch {
+        clearInterval(interval);
+      }
+    }, 1000);
+  };
+
+  const previewGreetingData = {
+    ...draft,
+    themeConfigJson: effectiveThemeConfigJson,
+  };
+  const activePreviewCfg = parseThemeConfig(effectiveThemeConfigJson);
+
+  return (
+    <div className="space-y-6">
+      {/* Stepper (swipeable horizontal tabs on mobile, full grid on desktop) */}
+      <div className="flex gap-2 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-4 sm:overflow-visible lg:grid-cols-7">
+        {STEPS.map((s) => {
+          const Icon = s.icon;
+          const active = step === s.id;
+          const done = step > s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setStep(s.id)}
+              className={`flex shrink-0 min-w-[144px] sm:min-w-0 snap-start items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
+                active
+                  ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
+                  : done
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+                  : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/[0.03] text-slate-500'
+              }`}
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/10 dark:bg-white/10">
+                {done ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wider opacity-70">Step {s.id}</p>
+                <p className="truncate text-[11px] font-semibold">{s.label}</p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {errorMsg && (
+        <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-500 dark:text-rose-300">
+          {errorMsg}
+        </div>
+      )}
+      {statusNote && (
+        <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-200">
+          {statusNote}
+        </div>
+      )}
+
+      {/* Split Workspace: Controls + Live Stage */}
+      <div className={step === 7 ? 'space-y-6' : 'grid gap-6 lg:grid-cols-12 items-start'}>
+        <div className={step === 7 ? 'glass-panel rounded-3xl p-4 sm:p-7 lg:p-8' : 'lg:col-span-6 glass-panel rounded-3xl p-4 sm:p-6 lg:p-7'}>
+          {step === 1 && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold">Select Occasion & Signature Theme</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    Every occasion unlocks completely different 3D themes, motifs, and layouts.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={aiDesignLoading}
+                  onClick={handleAiAutoStyle}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-4 py-2 text-xs font-bold text-white shadow-glow disabled:opacity-60"
+                >
+                  {aiDesignLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
+                  AI Auto-Style Everything
+                </button>
+              </div>
+
+              {/* Occasion Pills */}
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  1. Celebration Occasion ({occasions.length} Available)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {occasions.map((occ) => (
+                    <button
+                      key={occ.id}
+                      type="button"
+                      onClick={() => handleSelectOccasionInStudio(occ)}
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                        Number(draft.occasionId) === Number(occ.id)
+                          ? 'bg-amber-400 text-slate-950 shadow-sm'
+                          : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
+                      }`}
+                    >
+                      {occ.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Occasion-specific Unique Themes */}
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  2. Unique Themes for {draft.occasionName} ({occasionThemes.length})
+                </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {occasionThemes.map((t) => {
+                    const cfg = parseThemeConfig(t.configJson);
+                    const light = isLightColor(cfg.bg);
+                    const selected = Number(draft.themeId) === Number(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => handleSelectThemeInStudio(t)}
+                        className={`relative overflow-hidden rounded-2xl border p-4 text-left transition ${
+                          selected
+                            ? 'border-amber-400 ring-2 ring-amber-400/60 shadow-glow'
+                            : 'border-white/15 hover:border-amber-400/60'
+                        }`}
+                        style={{
+                          background: cfg.bgGradient || cfg.bg,
+                          color: light ? '#0f172a' : '#f8fafc',
+                        }}
+                      >
+                        <OccasionMotifOverlay cfg={cfg} compact />
+                        <div className="relative z-10 pr-12">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase border"
+                              style={{ borderColor: `${cfg.accent}66`, color: cfg.accent }}
+                            >
+                              {t.experienceType}
+                            </span>
+                            {selected && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-slate-950">
+                                <Check className="h-3 w-3" /> Active
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="mt-2 text-lg font-bold" style={{ fontFamily: cfg.font }}>
+                            {t.name}
+                          </h3>
+                          <p className="mt-1 text-[11px] opacity-80 line-clamp-2 font-sans">
+                            {t.description}
+                          </p>
+                          <div className="mt-2.5 flex flex-wrap gap-1 text-[10px] opacity-90 font-sans">
+                            <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">3D: {cfg.scene3d}</span>
+                            <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">{cfg.cardStyle}</span>
+                            <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">{cfg.layout}</span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <ThemeDesignerPanel
+              baseConfigJson={draft.themeConfigJson}
+              customConfigJson={draft.customThemeConfigJson}
+              onChangeCustomConfig={(json) => updateDraft({ customThemeConfigJson: json })}
+              onReset={() => {
+                updateDraft({ customThemeConfigJson: '' });
+                setStatusNote('Reset visual styling back to the selected theme defaults.');
+              }}
+            />
+          )}
+
+          {step === 3 && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="font-serif text-2xl font-bold">Who is this surprise for?</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  Occasion: <strong className="text-amber-400">{draft.occasionName}</strong> • Theme:{' '}
+                  <strong className="text-amber-400">{draft.themeName}</strong>
+                </p>
+              </div>
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    Recipient Name *
+                  </label>
+                  <input
+                    value={draft.recipientName}
+                    onChange={(e) => updateDraft({ recipientName: e.target.value })}
+                    placeholder="e.g., Rahul, Amma, Ananya"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    Your Name (Sender) *
+                  </label>
+                  <input
+                    value={draft.senderName}
+                    onChange={(e) => updateDraft({ senderName: e.target.value })}
+                    placeholder="e.g., Aarav"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    Relationship
+                  </label>
+                  <input
+                    value={draft.relationship}
+                    onChange={(e) => updateDraft({ relationship: e.target.value })}
+                    placeholder="Best Friend, Mother, Partner, Colleague"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    Language
+                  </label>
+                  <select
+                    value={draft.language}
+                    onChange={(e) => {
+                      const nextLang = e.target.value;
+                      updateDraft({
+                        language: nextLang,
+                        voiceId: switchLanguageKeepGender(draft.voiceId, nextLang),
+                      });
+                    }}
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
+                  >
+                    {LANGUAGES.map((lang) => (
+                      <option key={lang} value={lang}>{lang}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <VoicePresetPicker
+                draft={draft}
+                updateDraft={updateDraft}
+                previewingVoice={previewingVoice}
+                previewLoading={previewLoading}
+                onTogglePreview={handleToggleVoicePreview}
+                voiceNotice={voiceNotice}
+              />
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  Emotion Goal
+                </label>
+                <div className="grid gap-2.5 sm:grid-cols-5">
+                  {EMOTION_OPTIONS.map((em) => (
+                    <button
+                      key={em.id}
+                      type="button"
+                      onClick={() => updateDraft({ emotion: em.id })}
+                      className={`rounded-2xl border p-3 text-left transition ${
+                        draft.emotion === em.id
+                          ? 'border-amber-400 bg-amber-400/15'
+                          : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                      }`}
+                    >
+                      <div className="text-xl">{em.emoji}</div>
+                      <div className="mt-1 text-[11px] font-semibold leading-tight">{em.label}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Celebration Sticker Badges */}
+              <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-white/10 p-4">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Celebration Sticker Badges (Shown on Hero Card)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {STICKER_PRESETS.map((st) => {
+                    const active = stickers.includes(st);
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => toggleSticker(st)}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                          active
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}
+                        {st}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={customSticker}
+                    onChange={(e) => setCustomSticker(e.target.value)}
+                    placeholder="Add custom badge (e.g., Happy 25th!)"
+                    className="flex-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={addCustomSticker}
+                    className="inline-flex items-center gap-1 rounded-xl bg-slate-900 dark:bg-white px-3 py-2 text-xs font-semibold text-white dark:text-slate-950"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Badge
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold">Craft Message & Story Chapters</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    Write your message or use Wishora AI, plus build interactive memory chapters.
+                  </p>
+                </div>
+                <select
+                  value={draft.tone}
+                  onChange={(e) => updateDraft({ tone: e.target.value })}
+                  className="rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold"
+                >
+                  {TONES.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={aiLoading}
+                  onClick={() => handleAiMessage('generate')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-glow disabled:opacity-60"
+                >
+                  {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
+                  Generate with AI
+                </button>
+                <button
+                  type="button"
+                  disabled={aiLoading || !draft.message}
+                  onClick={() => handleAiMessage('rewrite')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-50"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Rewrite Tone
+                </button>
+                <button
+                  type="button"
+                  disabled={aiLoading || !draft.message}
+                  onClick={() => handleAiMessage('translate')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-50"
+                >
+                  <Languages className="h-3.5 w-3.5" /> Translate to {draft.language}
+                </button>
+              </div>
+
+              <textarea
+                rows={5}
+                value={draft.message}
+                onChange={(e) => updateDraft({ message: e.target.value })}
+                placeholder={`Write a memorable ${draft.occasionName} message for ${draft.recipientName || 'them'}...`}
+                className="w-full rounded-2xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 p-4 text-sm leading-relaxed focus:border-amber-400 focus:outline-none"
+              />
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Optional Secret P.S. Message (Recipient taps to unlock)
+                </label>
+                <input
+                  value={draft.secretMessage}
+                  onChange={(e) => updateDraft({ secretMessage: e.target.value })}
+                  placeholder="e.g., Check your bag for a handwritten letter tonight!"
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm focus:border-amber-400 focus:outline-none"
+                />
+              </div>
+
+              {/* Interactive Story Chapters */}
+              <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-white/10 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-500">
+                  <BookOpen className="h-3.5 w-3.5" /> Interactive Memory Chapters ({chapters.length})
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <input
+                    value={newChapter.title}
+                    onChange={(e) => setNewChapter({ ...newChapter, title: e.target.value })}
+                    placeholder="Chapter title (e.g., First Roadtrip)"
+                    className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={newChapter.date}
+                    onChange={(e) => setNewChapter({ ...newChapter, date: e.target.value })}
+                    placeholder="Year / Date (e.g., 2022)"
+                    className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={addChapter}
+                    className="inline-flex items-center justify-center gap-1 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Chapter
+                  </button>
+                </div>
+                <input
+                  value={newChapter.note}
+                  onChange={(e) => setNewChapter({ ...newChapter, note: e.target.value })}
+                  placeholder="Short memory story for this chapter..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                />
+
+                {chapters.length > 0 && (
+                  <div className="space-y-2 pt-2">
+                    {chapters.map((ch, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-xs">
+                        <div>
+                          <span className="font-semibold text-amber-400">{ch.date ? `${ch.date} • ` : ''}</span>
+                          <span className="font-semibold">{ch.title}:</span>{' '}
+                          <span className="opacity-80">{ch.note}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeChapter(idx)}
+                          className="text-rose-400 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {step === 5 && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold">Memory Timeline Photographs</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    Upload up to {MAX_PHOTOS_PER_GREETING} photographs. After unwrapping, recipients scroll down to explore your arranged gallery.
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full border px-3 py-1 text-xs font-bold ${
+                    draft.media.length >= MAX_PHOTOS_PER_GREETING
+                      ? 'border-amber-400 bg-amber-400/20 text-amber-400'
+                      : 'border-slate-200 dark:border-white/15'
+                  }`}
+                >
+                  {draft.media.length} / {MAX_PHOTOS_PER_GREETING} Photos
+                </span>
+              </div>
+
+              {captionIdeas.length > 0 && (
+                <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs space-y-1">
+                  <p className="font-semibold text-amber-400">AI Suggested Photo Captions:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {captionIdeas.map((cap, idx) => (
+                      <span key={idx} className="rounded-full bg-black/25 px-2.5 py-0.5 text-white">
+                        &ldquo;{cap}&rdquo;
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Photo Arrangement Theme & Motion Studio */}
+              <div className="space-y-4 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-amber-500">
+                    1. Photo Arrangement Theme (Scroll Gallery Layout)
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {PHOTO_LAYOUT_THEMES.map((pl) => (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        onClick={() => patchStudioConfig({ photoLayout: pl.id })}
+                        className={`rounded-xl border p-2.5 text-left transition ${
+                          effectiveCfg.photoLayout === pl.id
+                            ? 'border-amber-400 bg-amber-400/15 text-amber-400'
+                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold">{pl.label}</div>
+                        <div className="mt-0.5 text-[10px] opacity-75 leading-snug">{pl.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-amber-500">
+                    2. Photo Scroll & Hover Motion
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {PHOTO_MOTION_OPTIONS.map((pm) => (
+                      <button
+                        key={pm.id}
+                        type="button"
+                        onClick={() => patchStudioConfig({ photoMotion: pm.id })}
+                        className={`rounded-xl border p-2.5 text-left transition ${
+                          effectiveCfg.photoMotion === pm.id
+                            ? 'border-amber-400 bg-amber-400/15 text-amber-400'
+                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold">{pm.label}</div>
+                        <div className="mt-0.5 text-[10px] opacity-75 leading-snug">{pm.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Motion Tempo
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {PHOTO_MOTION_SPEEDS.map((sp) => (
+                      <button
+                        key={sp.id}
+                        type="button"
+                        onClick={() => patchStudioConfig({ photoMotionSpeed: sp.id })}
+                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                          (effectiveCfg.photoMotionSpeed || 'normal') === sp.id
+                            ? 'border-amber-400 bg-amber-400/15 text-amber-400'
+                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                        }`}
+                      >
+                        {sp.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <label
+                className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-7 text-center transition ${
+                  draft.media.length >= MAX_PHOTOS_PER_GREETING
+                    ? 'cursor-not-allowed border-slate-200 dark:border-white/10 opacity-60'
+                    : 'cursor-pointer border-slate-300 dark:border-white/20 hover:border-amber-400'
+                }`}
+              >
+                <Upload className="h-8 w-8 text-amber-400" />
+                <span className="mt-2 text-sm font-semibold">
+                  {uploading
+                    ? 'Uploading photographs...'
+                    : draft.media.length >= MAX_PHOTOS_PER_GREETING
+                    ? `Limit reached (${MAX_PHOTOS_PER_GREETING} / ${MAX_PHOTOS_PER_GREETING} photos) — remove one below to replace`
+                    : `Click to upload photos (${MAX_PHOTOS_PER_GREETING - draft.media.length} remaining)`}
+                </span>
+                <span className="mt-1 text-xs text-slate-500">JPG, PNG, WebP • Max {MAX_PHOTOS_PER_GREETING} photos (up to 25MB each)</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={draft.media.length >= MAX_PHOTOS_PER_GREETING}
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+              </label>
+
+              {draft.media.length > 0 && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {draft.media.map((item, idx) => {
+                    const filterCss = PHOTO_FILTERS.find((f) => f.id === item.filterPreset)?.css || 'none';
+                    return (
+                      <div key={idx} className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden bg-black/20">
+                        <img
+                          src={item.mediaUrl}
+                          alt={`Memory ${idx + 1}`}
+                          className="h-40 w-full object-cover"
+                          style={{ filter: filterCss }}
+                        />
+                        <div className="p-3 space-y-2">
+                          <input
+                            value={item.caption || ''}
+                            onChange={(e) => {
+                              const next = [...draft.media];
+                              next[idx] = { ...next[idx], caption: e.target.value };
+                              updateDraft({ media: next });
+                            }}
+                            placeholder="Add a memory caption..."
+                            className="w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs"
+                          />
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <select
+                              value={item.filterPreset || 'none'}
+                              onChange={(e) => {
+                                const next = [...draft.media];
+                                next[idx] = { ...next[idx], filterPreset: e.target.value };
+                                updateDraft({ media: next });
+                              }}
+                              className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-[11px]"
+                            >
+                              {PHOTO_FILTERS.map((f) => (
+                                <option key={f.id} value={f.id}>Filter: {f.label}</option>
+                              ))}
+                            </select>
+                            <select
+                              value={item.frameStyle || 'clean'}
+                              onChange={(e) => {
+                                const next = [...draft.media];
+                                next[idx] = { ...next[idx], frameStyle: e.target.value };
+                                updateDraft({ media: next });
+                              }}
+                              className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-[11px]"
+                            >
+                              {PHOTO_FRAME_STYLES.map((fs) => (
+                                <option key={fs.id} value={fs.id}>Frame: {fs.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <input
+                            value={item.stickerTag || ''}
+                            onChange={(e) => {
+                              const next = [...draft.media];
+                              next[idx] = { ...next[idx], stickerTag: e.target.value };
+                              updateDraft({ media: next });
+                            }}
+                            placeholder="Photo sticker badge (e.g., Forever, Goa '24)"
+                            className="w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px]"
+                          />
+                          <div className="flex items-center justify-between">
+                            <div className="flex gap-1">
+                              <button type="button" onClick={() => movePhoto(idx, -1)} className="rounded-lg p-1.5 hover:bg-white/10">
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button type="button" onClick={() => movePhoto(idx, 1)} className="rounded-lg p-1.5 hover:bg-white/10">
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => updateDraft({ media: draft.media.filter((_, i) => i !== idx) })}
+                              className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/15"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {step === 6 && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="font-serif text-2xl font-bold">Music & Voice Personalisation</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  Choose a curated soundtrack, generate AI voice narration, or record your own voice.
+                </p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                {musicList.map((track) => {
+                  const selected = draft.musicId === track.id;
+                  const occasionMatch =
+                    draft.occasionSlug &&
+                    track.occasionTag &&
+                    draft.occasionSlug.toLowerCase().includes(track.occasionTag.toLowerCase());
+                  return (
+                    <div
+                      key={track.id}
+                      onClick={() => updateDraft({ musicId: track.id, musicTitle: track.title, musicAudioUrl: track.audioUrl })}
+                      className={`cursor-pointer rounded-2xl border p-4 transition ${
+                        selected
+                          ? 'border-amber-400 bg-amber-400/15'
+                          : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-semibold">{track.title}</p>
+                            {occasionMatch && (
+                              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                                Recommended
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {track.artist} • {track.mood} • {track.durationSeconds}s
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const a = new Audio(track.audioUrl);
+                            a.play().catch(() => {});
+                          }}
+                          className="rounded-full bg-amber-400/20 p-2 text-amber-400 hover:bg-amber-400 hover:text-slate-950"
+                          title="Preview track"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-5 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold">AI Voice Narration & Personal Voice</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Synthesize warm narration in {draft.language} (Male or Female) or record a real voice note from your mic.
+                  </p>
+                </div>
+
+                <VoicePresetPicker
+                  draft={draft}
+                  updateDraft={updateDraft}
+                  previewingVoice={previewingVoice}
+                  previewLoading={previewLoading}
+                  onTogglePreview={handleToggleVoicePreview}
+                  voiceNotice={voiceNotice}
+                  compact
+                />
+
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    disabled={voiceLoading}
+                    onClick={handleGenerateVoice}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    {voiceLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    Generate AI Narration
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleRecording}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${
+                      recording
+                        ? 'bg-rose-500 text-white animate-pulse'
+                        : 'border border-slate-200 dark:border-white/15 hover:bg-white/10'
+                    }`}
+                  >
+                    {recording ? <Square className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                    {recording ? 'Stop Recording' : 'Record My Voice'}
+                  </button>
+                </div>
+
+                {(draft.voiceAudioUrl || draft.customVoiceUrl) && (
+                  <audio controls src={draft.customVoiceUrl || draft.voiceAudioUrl} className="w-full h-10" />
+                )}
+              </div>
+            </div>
+          )}
+
+          {step === 7 && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold">Surprise Reveal, Experience Mode & Publish</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    Choose the surprise opening ritual, security options, and share your interactive link.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={() => saveAndPublish(true)}
+                    className="rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2 text-xs font-semibold hover:bg-white/10"
+                  >
+                    Save Draft
+                  </button>
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={() => saveAndPublish(false)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-5 py-2 text-xs font-semibold text-white shadow-glow"
+                  >
+                    {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                    Publish & Generate Share Link
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                {[
+                  { id: 'CLASSIC', title: 'Classic Experience', desc: 'Opens directly into the styled card, music & photo gallery.' },
+                  { id: 'INTERACTIVE', title: 'Interactive Experience', desc: 'Includes surprise reveal ritual, 3D scene & secret P.S. unlock.' },
+                  { id: 'CINEMATIC', title: 'Cinematic AI Experience', desc: 'Voice narration + async FFmpeg MP4 render for download & sharing.' },
+                ].map((exp) => (
+                  <button
+                    key={exp.id}
+                    type="button"
+                    onClick={() => updateDraft({ experienceType: exp.id })}
+                    className={`rounded-2xl border p-4 text-left transition ${
+                      draft.experienceType === exp.id
+                        ? 'border-amber-400 bg-amber-400/15 shadow-glow'
+                        : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                    }`}
+                  >
+                    <p className="font-semibold text-sm">{exp.title}</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{exp.desc}</p>
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  Surprise Opening Ritual (9 Interactive Animations)
+                </label>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {REVEAL_TYPES.map((rev) => (
+                    <button
+                      key={rev.id}
+                      type="button"
+                      onClick={() => updateDraft({ surpriseRevealType: rev.id })}
+                      className={`rounded-2xl border p-3 text-left transition ${
+                        draft.surpriseRevealType === rev.id
+                          ? 'border-amber-400 bg-amber-400/15'
+                          : 'border-slate-200 dark:border-white/10'
+                      }`}
+                    >
+                      <p className="text-xs font-semibold">{rev.label}</p>
+                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{rev.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {draft.experienceType === 'CINEMATIC' && (
+                <div className="grid gap-4 sm:grid-cols-3 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Resolution</label>
+                    <select
+                      value={draft.videoResolution}
+                      onChange={(e) => updateDraft({ videoResolution: e.target.value })}
+                      className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="720p">720p HD</option>
+                      <option value="1080p">1080p Full HD</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Format</label>
+                    <select
+                      value={draft.videoAspectRatio}
+                      onChange={(e) => updateDraft({ videoAspectRatio: e.target.value })}
+                      className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
+                    >
+                      <option value="16:9">Landscape (16:9)</option>
+                      <option value="9:16">Vertical / Story (9:16)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Duration (sec)</label>
+                    <select
+                      value={draft.durationSeconds}
+                      onChange={(e) => updateDraft({ durationSeconds: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
+                    >
+                      <option value={15}>15 seconds</option>
+                      <option value={30}>30 seconds</option>
+                      <option value={45}>45 seconds</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2 rounded-2xl border border-slate-200 dark:border-white/10 p-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold mb-1">
+                    Custom Share Link Name (Optional — e.g., rahul-birthday)
+                  </label>
+                  <div className="flex items-center overflow-hidden rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5">
+                    <span className="bg-black/10 dark:bg-white/10 px-3 py-2 text-xs text-slate-500 dark:text-slate-300 select-none">
+                      {typeof window !== 'undefined' ? window.location.origin : ''}/g/
+                    </span>
+                    <input
+                      value={customSlug}
+                      onChange={(e) => setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
+                      placeholder="auto-generated if blank"
+                      className="flex-1 bg-transparent px-3 py-2 text-xs focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Time-Capsule / Scheduled Unlock</label>
+                  <input
+                    type="datetime-local"
+                    value={draft.scheduledAt}
+                    onChange={(e) => updateDraft({ scheduledAt: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
+                    <button type="button" onClick={() => applyTimeCapsulePreset('midnight')} className="rounded-lg border border-white/15 px-2 py-0.5 hover:bg-white/10">Midnight Tonight</button>
+                    <button type="button" onClick={() => applyTimeCapsulePreset('month')} className="rounded-lg border border-white/15 px-2 py-0.5 hover:bg-white/10">+1 Month</button>
+                    <button type="button" onClick={() => applyTimeCapsulePreset('year')} className="rounded-lg border border-white/15 px-2 py-0.5 hover:bg-white/10">Time Capsule (+1 Yr)</button>
+                    {draft.scheduledAt && (
+                      <button type="button" onClick={() => updateDraft({ scheduledAt: '' })} className="text-rose-400 px-1">Clear</button>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Optional Link Password</label>
+                  <input
+                    type="password"
+                    value={linkPassword}
+                    onChange={(e) => setLinkPassword(e.target.value)}
+                    placeholder="Leave blank for open link"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold mb-1">Link Expiry (Days)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="365"
+                    value={expiresDays}
+                    onChange={(e) => setExpiresDays(e.target.value)}
+                    placeholder="Never expires"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Event Invitation & RSVP + Digital Gift Envelope */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-4 space-y-3">
+                  <label className="flex items-center justify-between text-xs font-bold">
+                    <span>Event Invitation & RSVP Form</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(eventCfg.rsvpEnabled)}
+                      onChange={(e) => patchEventCfg({ rsvpEnabled: e.target.checked })}
+                      className="accent-amber-400"
+                    />
+                  </label>
+                  <input
+                    value={eventCfg.eventTitle || ''}
+                    onChange={(e) => patchEventCfg({ eventTitle: e.target.value })}
+                    placeholder="Event Title (e.g., Wedding Reception)"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="datetime-local"
+                    value={eventCfg.eventDate || ''}
+                    onChange={(e) => patchEventCfg({ eventDate: e.target.value })}
+                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={eventCfg.venueName || ''}
+                    onChange={(e) => patchEventCfg({ venueName: e.target.value })}
+                    placeholder="Venue Name (e.g., Leela Palace)"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={eventCfg.venueAddress || ''}
+                    onChange={(e) => patchEventCfg({ venueAddress: e.target.value })}
+                    placeholder="Address / Google Maps URL (optional)"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
+                  />
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-4 space-y-3">
+                  <label className="flex items-center justify-between text-xs font-bold">
+                    <span>Digital Gift Envelope / Voucher</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(giftCfg.giftEnabled)}
+                      onChange={(e) => patchGiftCfg({ giftEnabled: e.target.checked })}
+                      className="accent-amber-400"
+                    />
+                  </label>
+                  <select
+                    value={giftCfg.giftStyle || 'gold-envelope'}
+                    onChange={(e) => patchGiftCfg({ giftStyle: e.target.value })}
+                    className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
+                  >
+                    {GIFT_STYLES.map((gs) => (
+                      <option key={gs.id} value={gs.id}>{gs.label}</option>
+                    ))}
+                  </select>
+                  <input
+                    value={giftCfg.giftTitle || ''}
+                    onChange={(e) => patchGiftCfg({ giftTitle: e.target.value })}
+                    placeholder="Gift Title (e.g., Birthday Treat / Shagun)"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={giftCfg.giftAmountOrHint || ''}
+                    onChange={(e) => patchGiftCfg({ giftAmountOrHint: e.target.value })}
+                    placeholder="Amount or Hint (e.g., ₹2,001 / Coffee Voucher)"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={giftCfg.giftCodeOrLink || ''}
+                    onChange={(e) => patchGiftCfg({ giftCodeOrLink: e.target.value })}
+                    placeholder="Gift Code, UPI ID, or Claim URL"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              {videoJob && (
+                <div className="rounded-2xl border border-indigo-400/30 bg-indigo-500/10 p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Film className="h-4 w-4 text-indigo-400" /> Video Engine: {videoJob.status} ({videoJob.progress}%)
+                    </span>
+                    <span>{videoJob.stageMessage}</span>
+                  </div>
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-black/30">
+                    <div
+                      className="h-full bg-gradient-to-r from-amber-400 to-indigo-500 transition-all duration-500"
+                      style={{ width: `${videoJob.progress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <GreetingExperiencePlayer greeting={previewGreetingData} />
+            </div>
+          )}
+
+          {/* Navigation Footer */}
+          <div className="mt-8 flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-5">
+            <button
+              type="button"
+              disabled={step === 1}
+              onClick={() => setStep((s) => Math.max(1, s - 1))}
+              className="rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2 text-xs font-semibold disabled:opacity-40"
+            >
+              Previous Step
+            </button>
+
+            {step < 7 && (
+              <button
+                type="button"
+                onClick={() => setStep((s) => Math.min(7, s + 1))}
+                className="rounded-xl bg-slate-900 dark:bg-white px-5 py-2 text-xs font-semibold text-white dark:text-slate-950 hover:opacity-90"
+              >
+                Continue to {STEPS[step]?.label}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Sticky Live Preview Stage (Steps 1-6) */}
+        {step < 7 && (
+          <div className="lg:col-span-6 lg:sticky lg:top-20 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-4 py-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <Eye className="h-4 w-4 text-amber-400" />
+                <span>Live Stage Preview</span>
+                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-500 dark:text-amber-300">
+                  3D: {activePreviewCfg.scene3d} • {activePreviewCfg.atmosphereSpeed}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowSafeZoneGuide((s) => !s)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    showSafeZoneGuide
+                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                      : 'border-slate-200 dark:border-white/15 hover:bg-white/10'
+                  }`}
+                  title="Visualize Smart Text Safe-Zone"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" /> Safe-Zone
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewRevealMode((r) => !r);
+                    setPreviewResetKey((k) => k + 1);
+                  }}
+                  className="rounded-lg border border-slate-200 dark:border-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/10"
+                >
+                  {previewRevealMode ? 'Show Open Card' : 'Test Surprise'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewResetKey((k) => k + 1)}
+                  className="rounded-lg border border-slate-200 dark:border-white/15 p-1 hover:bg-white/10"
+                  title="Replay animation"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-[75dvh] overflow-y-auto rounded-3xl">
+              <GreetingExperiencePlayer
+                key={previewResetKey}
+                greeting={previewGreetingData}
+                autoStartReveal={!previewRevealMode}
+                compact
+                allowReactions={false}
+                showSafeZoneGuide={showSafeZoneGuide}
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={publishing}
+              onClick={() => saveAndPublish(false)}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 py-3 text-xs font-bold text-white shadow-glow hover:opacity-95 transition"
+            >
+              {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              Publish & Get Shareable Link
+            </button>
+          </div>
+        )}
+      </div>
+
+      {publishedGreeting && (
+        <ShareModal greeting={publishedGreeting} onClose={() => setPublishedGreeting(null)} />
+      )}
+    </div>
+  );
+}

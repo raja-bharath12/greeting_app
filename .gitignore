@@ -1,0 +1,17 @@
+# Environment secrets
+.env
+.env.local
+.env.*.local
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+
+# Build & local runtime artifacts
+backend/target/
+backend/storage/
+frontend/node_modules/
+frontend/dist/
+video-engine/output/
+__pycache__/
+*.py[cod]
+*.log

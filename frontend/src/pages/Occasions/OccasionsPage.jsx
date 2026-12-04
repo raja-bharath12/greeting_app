@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Sparkles } from 'lucide-react';
+import OccasionCard from '../../components/OccasionCard/OccasionCard';
+import { wishoraApi } from '../../services/api';
+import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
+
+export default function OccasionsPage() {
+  const [occasions, setOccasions] = useState([]);
+  const [category, setCategory] = useState('All');
+  const [loading, setLoading] = useState(true);
+  const { updateDraft } = useGreetingDraft();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    wishoraApi
+      .getOccasions()
+      .then(setOccasions)
+      .finally(() => setLoading(false));
+  }, []);
+
+  const categories = ['All', ...new Set(occasions.map((o) => o.category))];
+  const filtered = category === 'All' ? occasions : occasions.filter((o) => o.category === category);
+
+  const handleSelect = (occ) => {
+    updateDraft({ occasionId: occ.id, occasionSlug: occ.slug, occasionName: occ.name });
+    navigate(`/themes?occasionId=${occ.id}`);
+  };
+
+  return (
+    <div className="wishora-shell py-8 sm:py-12">
+      <div className="max-w-2xl">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-amber-500">
+          <Sparkles className="h-3.5 w-3.5" /> Step 1 of Your Surprise
+        </span>
+        <h1 className="mt-2 font-serif text-4xl font-bold">Select an Occasion</h1>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+          Choose the celebration you are crafting for. Every occasion unlocks curated visual themes, music, and AI prompts.
+        </p>
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        {categories.map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => setCategory(cat)}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              category === cat
+                ? 'bg-amber-400 text-slate-950'
+                : 'border border-slate-200 dark:border-white/15 hover:bg-white/10'
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {[...Array(8)].map((_, i) => (
+            <div key={i} className="h-64 animate-pulse rounded-2xl bg-slate-200 dark:bg-white/5" />
+          ))}
+        </div>
+      ) : (
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filtered.map((occ) => (
+            <OccasionCard key={occ.id} occasion={occ} onSelect={handleSelect} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

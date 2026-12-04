@@ -1,0 +1,284 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Eye, ExternalLink, Trash2, Edit3, Ban, Plus, Sparkles, MessageCircleHeart, Copy, Check, Users } from 'lucide-react';
+import { wishoraApi } from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
+import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
+
+export default function MyGreetingsPage() {
+  const { user } = useAuth();
+  const { updateDraft } = useGreetingDraft();
+  const [greetings, setGreetings] = useState([]);
+  const [recentLinks, setRecentLinks] = useState([]);
+  const [copiedSlug, setCopiedSlug] = useState('');
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+
+  const load = () => {
+    setLoading(true);
+    wishoraApi
+      .getMyGreetings()
+      .then(setGreetings)
+      .catch(() => setGreetings([]))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('wishora_recent_links') || '[]');
+      setRecentLinks(Array.isArray(saved) ? saved : []);
+    } catch {
+      setRecentLinks([]);
+    }
+    if (user) load();
+    else setLoading(false);
+  }, [user]);
+
+  const copyShareUrl = async (slug) => {
+    const url = `${window.location.origin}/g/${slug}`;
+    await navigator.clipboard.writeText(url);
+    setCopiedSlug(slug);
+    setTimeout(() => setCopiedSlug(''), 2000);
+  };
+
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-14 space-y-10">
+        <div className="text-center">
+          <Sparkles className="mx-auto h-10 w-10 text-amber-400" />
+          <h1 className="mt-4 font-serif text-3xl font-bold">Your Shared Greeting Links</h1>
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            Sign in to sync greetings across devices and view live recipient open counts, or copy links you created in this browser below.
+          </p>
+          <div className="mt-6 flex justify-center gap-3">
+            <Link to="/auth" className="rounded-xl bg-amber-400 px-6 py-2.5 text-xs font-bold text-slate-950">
+              Sign In / Register
+            </Link>
+            <Link to="/customize" className="rounded-xl border border-white/15 px-6 py-2.5 text-xs font-semibold">
+              Create New Greeting
+            </Link>
+          </div>
+        </div>
+
+        {recentLinks.length > 0 && (
+          <div className="space-y-4">
+            <h2 className="font-serif text-xl font-bold">Recently Published in This Browser</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {recentLinks.map((item) => (
+                <div key={item.slug} className="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm truncate">For {item.recipientName}</p>
+                    <p className="text-xs text-slate-400 truncate">
+                      {item.occasionName} • {item.themeName}
+                    </p>
+                    <p className="mt-1 text-xs text-amber-400 truncate">/g/{item.slug}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => copyShareUrl(item.slug)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
+                    >
+                      {copiedSlug === item.slug ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedSlug === item.slug ? 'Copied' : 'Copy'}
+                    </button>
+                    <Link
+                      to={`/g/${item.slug}`}
+                      target="_blank"
+                      className="rounded-xl border border-white/15 p-2 hover:bg-white/10"
+                      title="Open link"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const handleEdit = (g) => {
+    updateDraft({
+      id: g.id,
+      occasionId: g.occasionId,
+      occasionSlug: g.occasionSlug || '',
+      occasionName: g.occasionName,
+      themeId: g.themeId,
+      themeName: g.themeName,
+      themeConfigJson: g.themeConfigJson,
+      customThemeConfigJson: g.customThemeConfigJson || '',
+      musicId: g.musicId,
+      musicTitle: g.musicTitle,
+      musicAudioUrl: g.musicAudioUrl,
+      recipientName: g.recipientName,
+      senderName: g.senderName,
+      relationship: g.relationship,
+      tone: g.tone,
+      language: g.language,
+      emotion: g.emotion,
+      message: g.message,
+      secretMessage: g.secretMessage || '',
+      surpriseRevealType: g.surpriseRevealType,
+      experienceType: g.experienceType,
+      media: g.media || [],
+      chaptersJson: g.chaptersJson || '[]',
+      stickersJson: g.stickersJson || '[]',
+      eventConfigJson: g.eventConfigJson || '',
+      giftConfigJson: g.giftConfigJson || '',
+    });
+    navigate('/customize');
+  };
+
+  const handleDelete = async (id) => {
+    await wishoraApi.deleteGreeting(id);
+    load();
+  };
+
+  const handleRevoke = async (id) => {
+    await wishoraApi.revokeGreeting(id);
+    load();
+  };
+
+  return (
+    <div className="wishora-shell py-8 sm:py-12 space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-amber-500">
+            Personal Studio Dashboard
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-bold">My Greetings</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/account"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2.5 text-xs font-semibold hover:bg-white/10"
+          >
+            Account Settings
+          </Link>
+          <Link
+            to="/occasions"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold text-slate-950"
+          >
+            <Plus className="h-4 w-4" /> Create New Greeting
+          </Link>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[...Array(3)].map((_, i) => <div key={i} className="h-48 animate-pulse rounded-2xl bg-white/5" />)}
+        </div>
+      ) : greetings.length === 0 ? (
+        <div className="glass-panel rounded-3xl p-12 text-center">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            You haven&apos;t created any greetings yet. Start crafting your first surprise!
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {greetings.map((g) => (
+            <div key={g.id} className="glass-panel rounded-3xl p-5 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="rounded-full bg-amber-400/15 px-2.5 py-0.5 font-semibold text-amber-400">
+                    {g.occasionName}
+                  </span>
+                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px]">{g.status}</span>
+                </div>
+                <h3 className="mt-3 font-serif text-xl font-bold">For {g.recipientName}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Theme: {g.themeName} • {g.experienceType}
+                  {g.customThemeConfigJson && ' • Custom Remix'}
+                </p>
+                <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 line-clamp-2">{g.message}</p>
+
+                {g.reactions && g.reactions.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 p-2.5 text-xs space-y-1">
+                    <p className="inline-flex items-center gap-1 font-semibold text-rose-300">
+                      <MessageCircleHeart className="h-3.5 w-3.5" /> {g.reactions.length} Recipient Reaction(s)
+                    </p>
+                    <p className="truncate opacity-85">
+                      {g.reactions[0].emoji} {g.reactions[0].reactorName}: {g.reactions[0].replyMessage || 'Sent a reaction'}
+                    </p>
+                  </div>
+                )}
+
+                {g.rsvps && g.rsvps.length > 0 && (
+                  <div className="mt-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-2.5 text-xs space-y-1">
+                    <p className="inline-flex items-center gap-1 font-semibold text-emerald-300">
+                      <Users className="h-3.5 w-3.5" />{' '}
+                      {g.rsvps.filter((r) => r.attending === 'YES').reduce((s, r) => s + (r.guestCount || 1), 0)}{' '}
+                      Confirmed Guest(s) ({g.rsvps.length} RSVPs)
+                    </p>
+                    <p className="truncate opacity-85">
+                      Latest: {g.rsvps[0].guestName} ({g.rsvps[0].attending})
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-5 space-y-3 border-t border-slate-200 dark:border-white/10 pt-4">
+                {g.sharedLink && (
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span className="inline-flex items-center gap-1">
+                      <Eye className="h-3.5 w-3.5 text-amber-400" /> {g.sharedLink.openCount} opens
+                    </span>
+                    {g.sharedLink.revoked ? (
+                      <span className="text-rose-400">Link Revoked</span>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => copyShareUrl(g.sharedLink.slug)}
+                          className="inline-flex items-center gap-1 text-slate-300 hover:text-amber-300"
+                          title="Copy share link"
+                        >
+                          {copiedSlug === g.sharedLink.slug ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                          {copiedSlug === g.sharedLink.slug ? 'Copied' : 'Copy'}
+                        </button>
+                        <Link to={`/g/${g.sharedLink.slug}`} target="_blank" className="inline-flex items-center gap-1 text-amber-400 hover:underline">
+                          /g/{g.sharedLink.slug} <ExternalLink className="h-3 w-3" />
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(g)}
+                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 py-2 text-xs font-semibold hover:bg-white/10"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" /> Edit
+                  </button>
+                  {g.sharedLink && !g.sharedLink.revoked && (
+                    <button
+                      type="button"
+                      onClick={() => handleRevoke(g.id)}
+                      className="rounded-xl border border-amber-400/30 p-2 text-amber-400 hover:bg-amber-400/10"
+                      title="Revoke share link"
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(g.id)}
+                    className="rounded-xl border border-rose-500/30 p-2 text-rose-400 hover:bg-rose-500/10"
+                    title="Delete greeting"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
