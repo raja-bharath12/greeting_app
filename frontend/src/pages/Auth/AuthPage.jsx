@@ -295,7 +295,10 @@ export default function AuthPage() {
   const [infoMessage, setInfoMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const redirectTo = location.state?.from?.pathname || '/my-greetings';
+  const from = location.state?.from;
+  const redirectTo = from
+    ? `${from.pathname || '/my-greetings'}${from.search || ''}`
+    : '/my-greetings';
   const isRegister = viewMode === 'register';
   const isForgot = viewMode === 'forgot';
 
@@ -653,6 +656,12 @@ export default function AuthPage() {
               {infoMessage && (
                 <div className="mb-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-xs text-emerald-700 dark:text-emerald-300">
                   {infoMessage}
+                </div>
+              )}
+
+              {!error && !infoMessage && from && !isForgot && (
+                <div className="mb-3 rounded-xl border border-amber-400/35 bg-amber-400/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
+                  Please sign in or create a free account to continue.
                 </div>
               )}
 

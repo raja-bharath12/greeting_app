@@ -1,9 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar/Navbar';
 import Footer from './components/Footer/Footer';
 import { ThemeProvider } from './contexts/ThemeContext';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { GreetingDraftProvider } from './contexts/GreetingDraftContext';
 
 const HomePage = lazy(() => import('./pages/Home/HomePage'));
@@ -26,6 +26,19 @@ function RouteLoader() {
   );
 }
 
+function RequireAuth({ children }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading && !user) {
+    return <RouteLoader />;
+  }
+  if (!user) {
+    return <Navigate to="/auth" state={{ from: location }} replace />;
+  }
+  return children;
+}
+
 function AppShell() {
   const location = useLocation();
   const isRecipientView = location.pathname.startsWith('/g/');
@@ -38,16 +51,18 @@ function AppShell() {
         <Suspense fallback={<RouteLoader />}>
           <Routes>
             <Route path="/" element={<HomePage />} />
-            <Route path="/occasions" element={<OccasionsPage />} />
-            <Route path="/themes" element={<ThemesPage />} />
-            <Route path="/customize" element={<CustomizePage />} />
-            <Route path="/preview" element={<PreviewPage />} />
-            <Route path="/my-greetings" element={<MyGreetingsPage />} />
-            <Route path="/reminders" element={<RemindersPage />} />
             <Route path="/auth" element={<AuthPage />} />
-            <Route path="/account" element={<AccountPage />} />
-            <Route path="/admin" element={<AdminPage />} />
             <Route path="/g/:slug" element={<WatchGreetingPage />} />
+
+            <Route path="/occasions" element={<RequireAuth><OccasionsPage /></RequireAuth>} />
+            <Route path="/themes" element={<RequireAuth><ThemesPage /></RequireAuth>} />
+            <Route path="/customize" element={<RequireAuth><CustomizePage /></RequireAuth>} />
+            <Route path="/preview" element={<RequireAuth><PreviewPage /></RequireAuth>} />
+            <Route path="/my-greetings" element={<RequireAuth><MyGreetingsPage /></RequireAuth>} />
+            <Route path="/reminders" element={<RequireAuth><RemindersPage /></RequireAuth>} />
+            <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
+            <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </main>
