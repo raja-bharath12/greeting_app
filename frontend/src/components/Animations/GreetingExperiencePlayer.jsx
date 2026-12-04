@@ -27,7 +27,7 @@ import {
 import { playPopSound, playSparkleChime } from '../../utils/soundEffects';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
-import { wishoraApi } from '../../services/api';
+import { resolveMediaUrl, wishoraApi } from '../../services/api';
 import { speakWithBrowserVoice } from '../../utils/voiceUtils';
 
 function getMessageCardClasses(cardStyle, lightBg) {
@@ -158,11 +158,12 @@ export default function GreetingExperiencePlayer({
       return;
     }
 
-    const audioSrc =
+    const rawAudioSrc =
       greeting.customVoiceUrl ||
       (greeting.voiceAudioUrl && !greeting.voiceAudioUrl.includes('-dev-chime')
         ? greeting.voiceAudioUrl
         : '');
+    const audioSrc = resolveMediaUrl(rawAudioSrc);
 
     if (audioSrc) {
       const audio = new Audio(audioSrc);
@@ -544,10 +545,12 @@ export default function GreetingExperiencePlayer({
             </>
           )}
 
-          {greeting.musicAudioUrl && (
+          {(greeting.customMusicUrl || greeting.musicAudioUrl) && (
             <AudioPlayer
-              src={greeting.musicAudioUrl}
-              title={greeting.musicTitle || 'Celebration Score'}
+              src={greeting.customMusicUrl || greeting.musicAudioUrl}
+              title={greeting.customMusicTitle || greeting.musicTitle || 'Celebration Score'}
+              startSec={greeting.musicStartSec ?? 0}
+              clipDurationSec={greeting.musicDurationSec ?? 0}
               autoPlay={revealed}
               occasionSlug={greeting.occasionSlug}
             />

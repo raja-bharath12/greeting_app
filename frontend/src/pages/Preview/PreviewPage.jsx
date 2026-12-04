@@ -7,6 +7,8 @@ export default function PreviewPage() {
   const { draft } = useGreetingDraft();
   const previewGreeting = {
     ...draft,
+    musicAudioUrl: draft.customMusicUrl || draft.musicAudioUrl,
+    musicTitle: draft.customMusicUrl ? (draft.customMusicTitle || 'Custom Soundtrack') : draft.musicTitle,
     themeConfigJson: draft.customThemeConfigJson || draft.themeConfigJson,
   };
 

@@ -140,7 +140,11 @@ public class WishoraDtos {
             String chaptersJson,
             String stickersJson,
             String eventConfigJson,
-            String giftConfigJson
+            String giftConfigJson,
+            String customMusicUrl,
+            String customMusicTitle,
+            Double musicStartSec,
+            Double musicDurationSec
     ) {}
 
     public record MediaItemInput(
@@ -165,7 +169,8 @@ public class WishoraDtos {
             String status, Instant scheduledAt, Instant createdAt, Instant updatedAt,
             List<MediaItemDto> media, SharedLinkDto sharedLink, String videoUrl,
             String chaptersJson, String stickersJson, List<GreetingReactionDto> reactions,
-            String eventConfigJson, String giftConfigJson, List<GreetingRsvpDto> rsvps
+            String eventConfigJson, String giftConfigJson, List<GreetingRsvpDto> rsvps,
+            String customMusicUrl, String customMusicTitle, Double musicStartSec, Double musicDurationSec
     ) {}
 
     public record PublicGreetingResponse(
@@ -176,7 +181,8 @@ public class WishoraDtos {
             String musicTitle, String musicAudioUrl, String voiceId, String voiceAudioUrl, String customVoiceUrl,
             String videoUrl, List<MediaItemDto> media, Instant scheduledAt,
             String chaptersJson, String stickersJson, List<GreetingReactionDto> reactions,
-            String eventConfigJson, String giftConfigJson, List<GreetingRsvpDto> rsvps
+            String eventConfigJson, String giftConfigJson, List<GreetingRsvpDto> rsvps,
+            String customMusicUrl, String customMusicTitle, Double musicStartSec, Double musicDurationSec
     ) {}
 
     public record UnlockGreetingRequest(String password) {}

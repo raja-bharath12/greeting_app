@@ -5,7 +5,7 @@ import {
   Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, RotateCcw, ShieldCheck, Volume2
 } from 'lucide-react';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
-import { wishoraApi } from '../../services/api';
+import { resolveMediaUrl, wishoraApi } from '../../services/api';
 import {
   LANGUAGES,
   TONES,
@@ -28,6 +28,7 @@ import GreetingExperiencePlayer from '../Animations/GreetingExperiencePlayer';
 import OccasionMotifOverlay from '../Animations/OccasionMotifOverlay';
 import ShareModal from './ShareModal';
 import ThemeDesignerPanel from './ThemeDesignerPanel';
+import MusicImporterClipper from './MusicImporterClipper';
 import {
   VOICE_CATALOG,
   buildVoiceSampleText,
@@ -658,6 +659,10 @@ export default function GreetingEditor() {
         stickersJson: draft.stickersJson || null,
         eventConfigJson: draft.eventConfigJson || null,
         giftConfigJson: draft.giftConfigJson || null,
+        customMusicUrl: draft.customMusicUrl || null,
+        customMusicTitle: draft.customMusicTitle || null,
+        musicStartSec: Number(draft.musicStartSec) || 0,
+        musicDurationSec: draft.musicDurationSec != null ? Number(draft.musicDurationSec) : 30,
       };
 
       const saved = draft.id
@@ -734,6 +739,8 @@ export default function GreetingEditor() {
 
   const previewGreetingData = {
     ...draft,
+    musicAudioUrl: draft.customMusicUrl || draft.musicAudioUrl,
+    musicTitle: draft.customMusicUrl ? (draft.customMusicTitle || 'Custom Soundtrack') : draft.musicTitle,
     themeConfigJson: effectiveThemeConfigJson,
   };
   const activePreviewCfg = parseThemeConfig(effectiveThemeConfigJson);
@@ -1392,57 +1399,79 @@ export default function GreetingEditor() {
               <div>
                 <h2 className="font-serif text-2xl font-bold">Music & Voice Personalisation</h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Choose a curated soundtrack, generate AI voice narration, or record your own voice.
+                  Import a song from your phone or laptop (select any part and extend duration like Instagram Notes), or choose a curated soundtrack.
                 </p>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                {musicList.map((track) => {
-                  const selected = draft.musicId === track.id;
-                  const occasionMatch =
-                    draft.occasionSlug &&
-                    track.occasionTag &&
-                    draft.occasionSlug.toLowerCase().includes(track.occasionTag.toLowerCase());
-                  return (
-                    <div
-                      key={track.id}
-                      onClick={() => updateDraft({ musicId: track.id, musicTitle: track.title, musicAudioUrl: track.audioUrl })}
-                      className={`cursor-pointer rounded-2xl border p-4 transition ${
-                        selected
-                          ? 'border-amber-400 bg-amber-400/15'
-                          : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <p className="text-sm font-semibold">{track.title}</p>
-                            {occasionMatch && (
-                              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                                Recommended
-                              </span>
-                            )}
+              <MusicImporterClipper
+                draft={draft}
+                updateDraft={updateDraft}
+                onStatusNote={setStatusNote}
+                onError={setErrorMsg}
+              />
+
+              <div className="space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Or Choose a Curated Wishora Soundtrack
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {musicList.map((track) => {
+                    const selected = !draft.customMusicUrl && draft.musicId === track.id;
+                    const occasionMatch =
+                      draft.occasionSlug &&
+                      track.occasionTag &&
+                      draft.occasionSlug.toLowerCase().includes(track.occasionTag.toLowerCase());
+                    return (
+                      <div
+                        key={track.id}
+                        onClick={() =>
+                          updateDraft({
+                            musicId: track.id,
+                            musicTitle: track.title,
+                            musicAudioUrl: track.audioUrl,
+                            customMusicUrl: '',
+                            customMusicTitle: '',
+                            musicStartSec: 0,
+                            musicDurationSec: 0,
+                          })
+                        }
+                        className={`cursor-pointer rounded-2xl border p-4 transition ${
+                          selected
+                            ? 'border-amber-400 bg-amber-400/15'
+                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold">{track.title}</p>
+                              {occasionMatch && (
+                                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                                  Recommended
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {track.artist} • {track.mood} • {track.durationSeconds}s
+                            </p>
                           </div>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {track.artist} • {track.mood} • {track.durationSeconds}s
-                          </p>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const a = new Audio(resolveMediaUrl(track.audioUrl));
+                              a.play().catch(() => {});
+                            }}
+                            className="rounded-full bg-amber-400/20 p-2 text-amber-400 hover:bg-amber-400 hover:text-slate-950"
+                            title="Preview track"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const a = new Audio(track.audioUrl);
-                            a.play().catch(() => {});
-                          }}
-                          className="rounded-full bg-amber-400/20 p-2 text-amber-400 hover:bg-amber-400 hover:text-slate-950"
-                          title="Preview track"
-                        >
-                          <Play className="h-3.5 w-3.5" />
-                        </button>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-5 space-y-4">
@@ -1489,7 +1518,7 @@ export default function GreetingEditor() {
                 </div>
 
                 {(draft.voiceAudioUrl || draft.customVoiceUrl) && (
-                  <audio controls src={draft.customVoiceUrl || draft.voiceAudioUrl} className="w-full h-10" />
+                  <audio controls src={resolveMediaUrl(draft.customVoiceUrl || draft.voiceAudioUrl)} className="w-full h-10" />
                 )}
               </div>
             </div>

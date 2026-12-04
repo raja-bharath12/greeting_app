@@ -243,7 +243,8 @@ public class GreetingService {
                 resolveEffectiveThemeConfig(g), g.getCustomThemeConfigJson(),
                 null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                 null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
-                null, null, List.of(), null, null, List.of()
+                null, null, List.of(), null, null, List.of(),
+                null, null, null, null
         );
     }
 
@@ -270,7 +271,8 @@ public class GreetingService {
                         effectiveThemeConfig, g.getCustomThemeConfigJson(),
                         null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                         null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
-                        null, null, List.of(), null, null, List.of()
+                        null, null, List.of(), null, null, List.of(),
+                        null, null, null, null
                 );
             }
         }
@@ -283,7 +285,8 @@ public class GreetingService {
                     effectiveThemeConfig, g.getCustomThemeConfigJson(),
                     null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                     null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
-                    null, null, List.of(), null, null, List.of()
+                    null, null, List.of(), null, null, List.of(),
+                    null, null, null, null
             );
         }
 
@@ -325,8 +328,8 @@ public class GreetingService {
                 g.getSecretMessage(),
                 g.getSurpriseRevealType(),
                 g.getExperienceType(),
-                g.getMusic() != null ? g.getMusic().getTitle() : null,
-                g.getMusic() != null ? g.getMusic().getAudioUrl() : null,
+                resolveEffectiveMusicTitle(g),
+                resolveEffectiveMusicAudioUrl(g),
                 g.getVoiceId(),
                 g.getVoiceAudioUrl(),
                 g.getCustomVoiceUrl(),
@@ -338,8 +341,28 @@ public class GreetingService {
                 reactions,
                 g.getEventConfigJson(),
                 g.getGiftConfigJson(),
-                rsvps
+                rsvps,
+                g.getCustomMusicUrl(),
+                g.getCustomMusicTitle(),
+                g.getMusicStartSec(),
+                g.getMusicDurationSec()
         );
+    }
+
+    private String resolveEffectiveMusicTitle(Greeting g) {
+        if (g.getCustomMusicUrl() != null && !g.getCustomMusicUrl().isBlank()) {
+            return (g.getCustomMusicTitle() != null && !g.getCustomMusicTitle().isBlank())
+                    ? g.getCustomMusicTitle()
+                    : "Custom Soundtrack";
+        }
+        return g.getMusic() != null ? g.getMusic().getTitle() : null;
+    }
+
+    private String resolveEffectiveMusicAudioUrl(Greeting g) {
+        if (g.getCustomMusicUrl() != null && !g.getCustomMusicUrl().isBlank()) {
+            return g.getCustomMusicUrl();
+        }
+        return g.getMusic() != null ? g.getMusic().getAudioUrl() : null;
     }
 
     private String resolveEffectiveThemeConfig(Greeting g) {
@@ -382,6 +405,10 @@ public class GreetingService {
         g.setStickersJson(req.stickersJson());
         g.setEventConfigJson(req.eventConfigJson());
         g.setGiftConfigJson(req.giftConfigJson());
+        g.setCustomMusicUrl(req.customMusicUrl() != null && !req.customMusicUrl().isBlank() ? req.customMusicUrl().trim() : null);
+        g.setCustomMusicTitle(req.customMusicTitle() != null && !req.customMusicTitle().isBlank() ? req.customMusicTitle().trim() : null);
+        g.setMusicStartSec(req.musicStartSec() != null && req.musicStartSec() >= 0 ? req.musicStartSec() : 0.0);
+        g.setMusicDurationSec(req.musicDurationSec() != null && req.musicDurationSec() >= 0 ? req.musicDurationSec() : 0.0);
     }
 
     private void syncMedia(Greeting g, List<MediaItemInput> inputs) {
@@ -490,8 +517,8 @@ public class GreetingService {
                 resolveEffectiveThemeConfig(g),
                 g.getCustomThemeConfigJson(),
                 g.getMusic() != null ? g.getMusic().getId() : null,
-                g.getMusic() != null ? g.getMusic().getTitle() : null,
-                g.getMusic() != null ? g.getMusic().getAudioUrl() : null,
+                resolveEffectiveMusicTitle(g),
+                resolveEffectiveMusicAudioUrl(g),
                 g.getRecipientName(),
                 g.getSenderName(),
                 g.getRelationship(),
@@ -521,7 +548,11 @@ public class GreetingService {
                 reactions,
                 g.getEventConfigJson(),
                 g.getGiftConfigJson(),
-                rsvps
+                rsvps,
+                g.getCustomMusicUrl(),
+                g.getCustomMusicTitle(),
+                g.getMusicStartSec(),
+                g.getMusicDurationSec()
         );
     }
 }

@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -15,6 +16,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -411,6 +413,87 @@ class WishoraApiTests {
         mockMvc.perform(get("/api/notifications/stream")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void customMusicUploadClipWindowAndExtendedDurationPersist() throws Exception {
+        MockMultipartFile songFile = new MockMultipartFile(
+                "file",
+                "fav-bgm.m4a",
+                "audio/mp4",
+                "fake-m4a-audio-bytes".getBytes()
+        );
+
+        MvcResult uploadRes = mockMvc.perform(multipart("/api/media/upload")
+                        .file(songFile)
+                        .param("folder", "music"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value(containsString("/api/media/files/music/")))
+                .andReturn();
+
+        String musicUrl = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("url").asText();
+
+        mockMvc.perform(get(musicUrl))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes("fake-m4a-audio-bytes".getBytes()));
+
+        String createBody = """
+                {
+                  "occasionId": 1,
+                  "themeId": 1,
+                  "recipientName": "Shyam",
+                  "senderName": "Raja",
+                  "message": "Happy Birthday Nanba!",
+                  "customMusicUrl": "%s",
+                  "customMusicTitle": "Friendship Anthem",
+                  "musicStartSec": 42.5,
+                  "musicDurationSec": 30.0
+                }
+                """.formatted(musicUrl);
+
+        MvcResult created = mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.musicTitle").value("Friendship Anthem"))
+                .andExpect(jsonPath("$.musicAudioUrl").value(musicUrl))
+                .andExpect(jsonPath("$.musicStartSec").value(42.5))
+                .andExpect(jsonPath("$.musicDurationSec").value(30.0))
+                .andReturn();
+
+        long id = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        String extendBody = """
+                {
+                  "occasionId": 1,
+                  "themeId": 1,
+                  "recipientName": "Shyam",
+                  "senderName": "Raja",
+                  "message": "Happy Birthday Nanba!",
+                  "customMusicUrl": "%s",
+                  "customMusicTitle": "Friendship Anthem Extended",
+                  "musicStartSec": 35.0,
+                  "musicDurationSec": 60.0
+                }
+                """.formatted(musicUrl);
+
+        mockMvc.perform(put("/api/greetings/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(extendBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.musicDurationSec").value(60.0));
+
+        mockMvc.perform(post("/api/greetings/" + id + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPublic\":true,\"customSlug\":\"shyam-music-test\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/public/greetings/shyam-music-test"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.musicTitle").value("Friendship Anthem Extended"))
+                .andExpect(jsonPath("$.musicAudioUrl").value(musicUrl))
+                .andExpect(jsonPath("$.musicStartSec").value(35.0))
+                .andExpect(jsonPath("$.musicDurationSec").value(60.0));
     }
 
     private String buildMediaJson(int count) {

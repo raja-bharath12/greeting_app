@@ -2,6 +2,15 @@ import axios from 'axios';
 
 export const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
+export function resolveMediaUrl(url) {
+  if (!url) return '';
+  if (/^(https?:|blob:|data:)/i.test(url)) return url;
+  if (API_BASE && url.startsWith('/')) {
+    return `${API_BASE}${url}`;
+  }
+  return url;
+}
+
 export const api = axios.create({
   baseURL: API_BASE,
   timeout: 20000,

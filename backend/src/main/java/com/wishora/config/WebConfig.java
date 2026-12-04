@@ -31,7 +31,7 @@ public class WebConfig implements WebMvcConfigurer {
         String localDir = properties.storage() != null && properties.storage().localDir() != null
                 ? properties.storage().localDir() : "./storage";
         Path storagePath = Paths.get(localDir).toAbsolutePath().normalize();
-        registry.addResourceHandler("/uploads/**")
+        registry.addResourceHandler("/uploads/**", "/api/media/files/**")
                 .addResourceLocations(storagePath.toUri().toString());
 
         String videoDir = properties.video() != null && properties.video().outputDir() != null

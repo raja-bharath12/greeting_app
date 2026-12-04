@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Play, Pause, Music, Waves } from 'lucide-react';
+import { resolveMediaUrl } from '../../services/api';
 
 const MOOD_SCALES = {
   romantic: [220.0, 277.18, 329.63, 415.3, 493.88, 415.3],
@@ -27,14 +28,31 @@ export default function AudioPlayer({
   title = 'Background Score',
   autoPlay = false,
   occasionSlug = '',
+  startSec = 0,
+  clipDurationSec = 0,
 }) {
   const audioRef = useRef(null);
   const synthCtxRef = useRef(null);
   const synthTimerRef = useRef(null);
   const mutedRef = useRef(false);
+  const boundsRef = useRef({ start: 0, clipDur: 0 });
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [synthMode, setSynthMode] = useState(false);
+
+  const resolvedSrc = resolveMediaUrl(src);
+  const parsedStart = Math.max(0, Number(startSec) || 0);
+  const parsedClipDur = Math.max(0, Number(clipDurationSec) || 0);
+  boundsRef.current = { start: parsedStart, clipDur: parsedClipDur };
+
+  const computeWindow = (el) => {
+    const dur = el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+    const rawStart = boundsRef.current.start;
+    const safeStart = dur > 0 ? Math.min(rawStart, Math.max(0, dur - 0.5)) : rawStart;
+    const rawClip = boundsRef.current.clipDur;
+    const safeEnd = rawClip > 0 ? (dur > 0 ? Math.min(dur, safeStart + rawClip) : safeStart + rawClip) : dur;
+    return { safeStart, safeEnd, dur };
+  };
 
   const stopSynth = () => {
     if (synthTimerRef.current) {
@@ -80,18 +98,70 @@ export default function AudioPlayer({
     setPlaying(true);
   };
 
+  const seekIntoWindowIfNeeded = (el, forceStart = false) => {
+    if (!el) return;
+    const { safeStart, safeEnd } = computeWindow(el);
+    if (forceStart || el.currentTime < safeStart - 0.1 || (safeEnd > 0 && el.currentTime >= safeEnd - 0.08)) {
+      try {
+        el.currentTime = safeStart;
+      } catch {
+        // Ignore seek error before metadata loads
+      }
+    }
+  };
+
   useEffect(() => {
     const el = audioRef.current;
-    if (!el || !src) return;
+    if (!el || !resolvedSrc) return;
+    setSynthMode(false);
+    stopSynth();
     if (autoPlay) {
+      seekIntoWindowIfNeeded(el, true);
       el.play()
         .then(() => setPlaying(true))
         .catch(() => setPlaying(false));
     }
     return () => stopSynth();
-  }, [src, autoPlay]);
+  }, [resolvedSrc, autoPlay]);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el || !resolvedSrc) return;
+    if (!el.paused) {
+      seekIntoWindowIfNeeded(el, true);
+    }
+  }, [parsedStart, parsedClipDur, resolvedSrc]);
 
   useEffect(() => () => stopSynth(), []);
+
+  const handleLoadedMetadata = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    seekIntoWindowIfNeeded(el, true);
+  };
+
+  const handleTimeUpdate = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    const { safeStart, safeEnd } = computeWindow(el);
+    if (safeEnd > 0 && el.currentTime >= safeEnd - 0.08) {
+      el.currentTime = safeStart;
+      if (el.paused && playing) {
+        el.play().catch(() => {});
+      }
+    }
+  };
+
+  const handleEnded = () => {
+    const el = audioRef.current;
+    if (!el) {
+      setPlaying(false);
+      return;
+    }
+    const { safeStart } = computeWindow(el);
+    el.currentTime = safeStart;
+    el.play().catch(() => setPlaying(false));
+  };
 
   const togglePlay = () => {
     if (synthMode) {
@@ -106,7 +176,7 @@ export default function AudioPlayer({
     }
 
     const el = audioRef.current;
-    if (!el || !src) {
+    if (!el || !resolvedSrc) {
       if (playing) {
         stopSynth();
         setPlaying(false);
@@ -119,6 +189,7 @@ export default function AudioPlayer({
       el.pause();
       setPlaying(false);
     } else {
+      seekIntoWindowIfNeeded(el, false);
       el.play()
         .then(() => setPlaying(true))
         .catch(() => startSynth());
@@ -135,7 +206,16 @@ export default function AudioPlayer({
 
   return (
     <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/55 backdrop-blur-xl px-3 py-1.5 text-xs text-white shadow-lg">
-      {src && <audio ref={audioRef} src={src} loop onEnded={() => setPlaying(false)} />}
+      {resolvedSrc && (
+        <audio
+          ref={audioRef}
+          src={resolvedSrc}
+          preload="metadata"
+          onLoadedMetadata={handleLoadedMetadata}
+          onTimeUpdate={handleTimeUpdate}
+          onEnded={handleEnded}
+        />
+      )}
       <button
         type="button"
         onClick={togglePlay}
@@ -144,13 +224,18 @@ export default function AudioPlayer({
       >
         {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 ml-0.5" />}
       </button>
-      <div className="flex items-center gap-1.5 max-w-[115px] sm:max-w-[155px] truncate">
+      <div className="flex items-center gap-1.5 max-w-[130px] sm:max-w-[185px] truncate">
         {synthMode ? (
           <Waves className="h-3.5 w-3.5 text-amber-300 shrink-0" />
         ) : (
           <Music className="h-3.5 w-3.5 text-amber-300 shrink-0" />
         )}
         <span className="truncate font-medium">{synthMode ? 'Ambient Chimes' : title}</span>
+        {!synthMode && parsedClipDur > 0 && (
+          <span className="shrink-0 rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+            {Math.round(parsedClipDur)}s
+          </span>
+        )}
       </div>
       <button type="button" onClick={toggleMute} className="text-slate-300 hover:text-white" aria-label="Mute toggle">
         {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}

@@ -74,6 +74,18 @@ public class Greeting {
     @Column(name = "custom_voice_url", length = 512)
     private String customVoiceUrl;
 
+    @Column(name = "custom_music_url", length = 512)
+    private String customMusicUrl;
+
+    @Column(name = "custom_music_title", length = 160)
+    private String customMusicTitle;
+
+    @Column(name = "music_start_sec")
+    private Double musicStartSec = 0.0;
+
+    @Column(name = "music_duration_sec")
+    private Double musicDurationSec = 0.0;
+
     @Column(name = "video_resolution", nullable = false, length = 16)
     private String videoResolution = "1080p";
 
@@ -155,6 +167,14 @@ public class Greeting {
     public void setVoiceAudioUrl(String voiceAudioUrl) { this.voiceAudioUrl = voiceAudioUrl; }
     public String getCustomVoiceUrl() { return customVoiceUrl; }
     public void setCustomVoiceUrl(String customVoiceUrl) { this.customVoiceUrl = customVoiceUrl; }
+    public String getCustomMusicUrl() { return customMusicUrl; }
+    public void setCustomMusicUrl(String customMusicUrl) { this.customMusicUrl = customMusicUrl; }
+    public String getCustomMusicTitle() { return customMusicTitle; }
+    public void setCustomMusicTitle(String customMusicTitle) { this.customMusicTitle = customMusicTitle; }
+    public Double getMusicStartSec() { return musicStartSec; }
+    public void setMusicStartSec(Double musicStartSec) { this.musicStartSec = musicStartSec; }
+    public Double getMusicDurationSec() { return musicDurationSec; }
+    public void setMusicDurationSec(Double musicDurationSec) { this.musicDurationSec = musicDurationSec; }
     public String getVideoResolution() { return videoResolution; }
     public void setVideoResolution(String videoResolution) { this.videoResolution = videoResolution; }
     public String getVideoAspectRatio() { return videoAspectRatio; }
