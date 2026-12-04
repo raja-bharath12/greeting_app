@@ -18,7 +18,7 @@ export default function ThemesPage() {
   const [experienceFilter, setExperienceFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewTheme, setPreviewTheme] = useState(null);
-  const { draft, updateDraft } = useGreetingDraft();
+  const { draft, updateDraft, resetDraftWith } = useGreetingDraft();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -60,7 +60,7 @@ export default function ThemesPage() {
 
   const selectTheme = (theme) => {
     const cfg = parseThemeConfig(theme.configJson);
-    updateDraft({
+    const themePatch = {
       occasionId: theme.occasionId,
       occasionSlug: theme.occasionSlug || '',
       occasionName: theme.occasionName,
@@ -69,9 +69,14 @@ export default function ThemesPage() {
       themeConfigJson: theme.configJson,
       customThemeConfigJson: '',
       experienceType: theme.experienceType,
-      surpriseRevealType: cfg.recommendedReveal || draft.surpriseRevealType,
-      musicId: theme.recommendedMusicId || draft.musicId,
-    }, { step: 1, unlockStep: 2 });
+      surpriseRevealType: cfg.recommendedReveal || 'GIFT_BOX',
+      musicId: theme.recommendedMusicId || 1,
+    };
+    if (draft.themeId !== theme.id) {
+      resetDraftWith(themePatch, { step: 1, unlockStep: 2 });
+    } else {
+      updateDraft(themePatch, { step: 1, unlockStep: 2 });
+    }
     navigate('/customize');
   };
 

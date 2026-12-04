@@ -151,13 +151,32 @@ export function GreetingDraftProvider({ children }) {
     });
   };
 
+  const resetDraftWith = (patch = {}, options = {}) => {
+    const nextChanged = { ...EMPTY_CHANGED_STEPS };
+    if (options?.step) nextChanged[options.step] = true;
+    if (Array.isArray(options?.steps)) {
+      options.steps.forEach((s) => {
+        nextChanged[s] = true;
+      });
+    }
+    const next = persist({
+      ...INITIAL_DRAFT,
+      ...patch,
+      changedSteps: nextChanged,
+      maxUnlockedStep: Math.min(7, Math.max(1, Number(options?.unlockStep) || 1)),
+    });
+    setDraft(next);
+  };
+
   const resetDraft = () => {
     sessionStorage.removeItem('wishora_draft');
     setDraft(INITIAL_DRAFT);
   };
 
   return (
-    <GreetingDraftContext.Provider value={{ draft, updateDraft, markStepChanged, unlockStep, resetDraft }}>
+    <GreetingDraftContext.Provider
+      value={{ draft, updateDraft, markStepChanged, unlockStep, resetDraft, resetDraftWith }}
+    >
       {children}
     </GreetingDraftContext.Provider>
   );

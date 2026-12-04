@@ -9,7 +9,7 @@ export default function OccasionsPage() {
   const [occasions, setOccasions] = useState([]);
   const [category, setCategory] = useState('All');
   const [loading, setLoading] = useState(true);
-  const { updateDraft } = useGreetingDraft();
+  const { draft, updateDraft, resetDraftWith } = useGreetingDraft();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -23,7 +23,12 @@ export default function OccasionsPage() {
   const filtered = category === 'All' ? occasions : occasions.filter((o) => o.category === category);
 
   const handleSelect = (occ) => {
-    updateDraft({ occasionId: occ.id, occasionSlug: occ.slug, occasionName: occ.name }, { step: 1, unlockStep: 2 });
+    const occPatch = { occasionId: occ.id, occasionSlug: occ.slug, occasionName: occ.name };
+    if (draft.occasionId !== occ.id) {
+      resetDraftWith(occPatch, { step: 1, unlockStep: 2 });
+    } else {
+      updateDraft(occPatch, { step: 1, unlockStep: 2 });
+    }
     navigate(`/themes?occasionId=${occ.id}`);
   };
 

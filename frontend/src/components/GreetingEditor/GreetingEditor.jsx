@@ -188,7 +188,7 @@ const STEPS = [
 ];
 
 export default function GreetingEditor() {
-  const { draft, updateDraft, markStepChanged, unlockStep } = useGreetingDraft();
+  const { draft, updateDraft, markStepChanged, unlockStep, resetDraftWith } = useGreetingDraft();
   const [searchParams, setSearchParams] = useSearchParams();
   const maxUnlockedStep = Math.min(7, Math.max(1, Number(draft.maxUnlockedStep) || 1));
   const rawRequestedStep = Math.min(7, Math.max(1, Number(searchParams.get('step')) || 1));
@@ -334,12 +334,35 @@ export default function GreetingEditor() {
     updateDraft({ customThemeConfigJson: JSON.stringify(next) }, { step: targetStep });
   };
 
+  const clearLocalEditorState = () => {
+    stopVoicePreview();
+    stepScrollRef.current = {};
+    setCaptionIdeas([]);
+    setVideoJob(null);
+    setPublishedGreeting(null);
+    setErrorMsg('');
+    setDraftSaved(false);
+    setCustomSticker('');
+    setNewChapter({ title: '', date: '', note: '' });
+    setLinkPassword('');
+    setExpiresDays('');
+    setCustomSlug('');
+    setPreviewRevealMode(false);
+  };
+
   const handleSelectOccasionInStudio = async (occ) => {
-    updateDraft({
+    const isDifferentOccasion = occ.id !== draft.occasionId;
+    const occPatch = {
       occasionId: occ.id,
       occasionSlug: occ.slug,
       occasionName: occ.name,
-    }, { step: 1 });
+    };
+    if (isDifferentOccasion) {
+      resetDraftWith(occPatch, { step: 1, unlockStep: 2 });
+      clearLocalEditorState();
+    } else {
+      updateDraft(occPatch, { step: 1 });
+    }
     try {
       const list = await wishoraApi.getThemes({ occasionId: occ.id });
       setOccasionThemes(list);
@@ -354,7 +377,8 @@ export default function GreetingEditor() {
   const handleSelectThemeInStudio = (theme, occOverride = null) => {
     const cfg = parseThemeConfig(theme.configJson);
     const matchingTrack = musicList.find((m) => m.id === theme.recommendedMusicId);
-    updateDraft({
+    const isDifferentTheme = theme.id !== draft.themeId;
+    const themePatch = {
       occasionId: occOverride ? occOverride.id : theme.occasionId,
       occasionSlug: occOverride ? occOverride.slug : theme.occasionSlug || draft.occasionSlug,
       occasionName: occOverride ? occOverride.name : theme.occasionName,
@@ -363,11 +387,17 @@ export default function GreetingEditor() {
       themeConfigJson: theme.configJson,
       customThemeConfigJson: '',
       experienceType: theme.experienceType,
-      surpriseRevealType: cfg.recommendedReveal || draft.surpriseRevealType,
-      musicId: theme.recommendedMusicId || draft.musicId,
-      musicTitle: matchingTrack ? matchingTrack.title : draft.musicTitle,
-      musicAudioUrl: matchingTrack ? matchingTrack.audioUrl : draft.musicAudioUrl,
-    }, { step: 1 });
+      surpriseRevealType: cfg.recommendedReveal || 'GIFT_BOX',
+      musicId: theme.recommendedMusicId || 1,
+      musicTitle: matchingTrack ? matchingTrack.title : 'Golden Celebration',
+      musicAudioUrl: matchingTrack ? matchingTrack.audioUrl : '',
+    };
+    if (isDifferentTheme) {
+      resetDraftWith(themePatch, { step: 1, unlockStep: 2 });
+      clearLocalEditorState();
+    } else {
+      updateDraft(themePatch, { step: 1 });
+    }
     setStatusNote(`Applied "${theme.name}" theme with ${cfg.scene3d} 3D scene & ${cfg.cardStyle} frame.`);
   };
 
@@ -896,15 +926,36 @@ export default function GreetingEditor() {
                     Every occasion unlocks completely different 3D themes, motifs, and layouts.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={aiDesignLoading}
-                  onClick={handleAiAutoStyle}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-4 py-2 text-xs font-bold text-white shadow-glow disabled:opacity-60"
-                >
-                  {aiDesignLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
-                  AI Auto-Style Everything
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(draft.id || draft.recipientName || draft.senderName || draft.message || draft.media?.length > 0 || draft.customMusicUrl || draft.customVoiceUrl) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetDraftWith({
+                          occasionId: draft.occasionId,
+                          occasionSlug: draft.occasionSlug,
+                          occasionName: draft.occasionName,
+                          themeId: draft.themeId,
+                          themeName: draft.themeName,
+                          themeConfigJson: draft.themeConfigJson,
+                        }, { step: 1, unlockStep: 2 });
+                        clearLocalEditorState();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/20"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Reset Data
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={aiDesignLoading}
+                    onClick={handleAiAutoStyle}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-4 py-2 text-xs font-bold text-white shadow-glow disabled:opacity-60"
+                  >
+                    {aiDesignLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
+                    AI Auto-Style Everything
+                  </button>
+                </div>
               </div>
 
               {/* Occasion Pills */}
