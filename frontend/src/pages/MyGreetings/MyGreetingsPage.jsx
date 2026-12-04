@@ -8,7 +8,7 @@ import { useNotifications } from '../../contexts/NotificationContext';
 
 export default function MyGreetingsPage() {
   const { user } = useAuth();
-  const { updateDraft } = useGreetingDraft();
+  const { updateDraft, resetDraft } = useGreetingDraft();
   const { items: notificationItems, unreadCount, openInbox, lastLiveEventAt } = useNotifications();
   const [greetings, setGreetings] = useState([]);
   const [recentLinks, setRecentLinks] = useState([]);
@@ -199,6 +199,7 @@ export default function MyGreetingsPage() {
           </Link>
           <Link
             to="/occasions"
+            onClick={() => resetDraft()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold text-slate-950"
           >
             <Plus className="h-4 w-4" /> Create New Greeting

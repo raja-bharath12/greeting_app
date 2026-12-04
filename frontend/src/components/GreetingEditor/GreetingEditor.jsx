@@ -188,7 +188,7 @@ const STEPS = [
 ];
 
 export default function GreetingEditor() {
-  const { draft, updateDraft, markStepChanged, unlockStep, resetDraftWith } = useGreetingDraft();
+  const { draft, updateDraft, markStepChanged, unlockStep, resetDraft, resetDraftWith } = useGreetingDraft();
   const [searchParams, setSearchParams] = useSearchParams();
   const maxUnlockedStep = Math.min(7, Math.max(1, Number(draft.maxUnlockedStep) || 1));
   const rawRequestedStep = Math.min(7, Math.max(1, Number(searchParams.get('step')) || 1));
@@ -240,6 +240,7 @@ export default function GreetingEditor() {
 
   // Publish privacy & link options
   const [linkPassword, setLinkPassword] = useState('');
+  const [expiryPreset, setExpiryPreset] = useState('never');
   const [expiresDays, setExpiresDays] = useState('');
   const [customSlug, setCustomSlug] = useState('');
 
@@ -334,17 +335,20 @@ export default function GreetingEditor() {
     updateDraft({ customThemeConfigJson: JSON.stringify(next) }, { step: targetStep });
   };
 
-  const clearLocalEditorState = () => {
+  const clearLocalEditorState = ({ keepPublishedModal = false } = {}) => {
     stopVoicePreview();
     stepScrollRef.current = {};
     setCaptionIdeas([]);
     setVideoJob(null);
-    setPublishedGreeting(null);
+    if (!keepPublishedModal) {
+      setPublishedGreeting(null);
+    }
     setErrorMsg('');
     setDraftSaved(false);
     setCustomSticker('');
     setNewChapter({ title: '', date: '', note: '' });
     setLinkPassword('');
+    setExpiryPreset('never');
     setExpiresDays('');
     setCustomSlug('');
     setPreviewRevealMode(false);
@@ -352,25 +356,47 @@ export default function GreetingEditor() {
 
   const handleSelectOccasionInStudio = async (occ) => {
     const isDifferentOccasion = occ.id !== draft.occasionId;
-    const occPatch = {
-      occasionId: occ.id,
-      occasionSlug: occ.slug,
-      occasionName: occ.name,
-    };
+    let list = [];
+    try {
+      list = await wishoraApi.getThemes({ occasionId: occ.id });
+      setOccasionThemes(list);
+    } catch {
+      // ignore
+    }
+
+    if (list.length > 0) {
+      const firstTheme = list[0];
+      const cfg = parseThemeConfig(firstTheme.configJson);
+      const matchingTrack = musicList.find((m) => m.id === firstTheme.recommendedMusicId);
+      const fullPatch = {
+        occasionId: occ.id,
+        occasionSlug: occ.slug,
+        occasionName: occ.name,
+        themeId: firstTheme.id,
+        themeName: firstTheme.name,
+        themeConfigJson: firstTheme.configJson,
+        customThemeConfigJson: '',
+        experienceType: firstTheme.experienceType,
+        surpriseRevealType: cfg.recommendedReveal || 'GIFT_BOX',
+        musicId: firstTheme.recommendedMusicId || 1,
+        musicTitle: matchingTrack ? matchingTrack.title : 'Golden Celebration',
+        musicAudioUrl: matchingTrack ? matchingTrack.audioUrl : '',
+      };
+      if (isDifferentOccasion || firstTheme.id !== draft.themeId) {
+        resetDraftWith(fullPatch, { step: 1, unlockStep: 2 });
+        clearLocalEditorState();
+      } else {
+        updateDraft(fullPatch, { step: 1 });
+      }
+      return;
+    }
+
+    const occPatch = { occasionId: occ.id, occasionSlug: occ.slug, occasionName: occ.name };
     if (isDifferentOccasion) {
       resetDraftWith(occPatch, { step: 1, unlockStep: 2 });
       clearLocalEditorState();
     } else {
       updateDraft(occPatch, { step: 1 });
-    }
-    try {
-      const list = await wishoraApi.getThemes({ occasionId: occ.id });
-      setOccasionThemes(list);
-      if (list.length > 0) {
-        handleSelectThemeInStudio(list[0], occ);
-      }
-    } catch {
-      // ignore
     }
   };
 
@@ -775,9 +801,18 @@ export default function GreetingEditor() {
         pollJob(job.jobUuid);
       }
 
-      const expiresAt = expiresDays
-        ? new Date(Date.now() + Number(expiresDays) * 86400000).toISOString()
-        : null;
+      const resolveExpiresAt = () => {
+        if (expiryPreset === '5m') return new Date(Date.now() + 5 * 60_000).toISOString();
+        if (expiryPreset === '1h') return new Date(Date.now() + 60 * 60_000).toISOString();
+        if (expiryPreset === '1d') return new Date(Date.now() + 86_400_000).toISOString();
+        if (expiryPreset === '7d') return new Date(Date.now() + 7 * 86_400_000).toISOString();
+        if (expiryPreset === '30d') return new Date(Date.now() + 30 * 86_400_000).toISOString();
+        if (expiryPreset === 'custom' && expiresDays) {
+          return new Date(Date.now() + Number(expiresDays) * 86_400_000).toISOString();
+        }
+        return null;
+      };
+      const expiresAt = resolveExpiresAt();
 
       const published = await wishoraApi.publishGreeting(saved.id, {
         isPublic: true,
@@ -786,6 +821,8 @@ export default function GreetingEditor() {
         customSlug: customSlug.trim() || null,
       });
       setPublishedGreeting(published);
+      resetDraft();
+      clearLocalEditorState({ keepPublishedModal: true });
       if (published?.sharedLink?.slug) {
         try {
           const existing = JSON.parse(localStorage.getItem('wishora_recent_links') || '[]');
@@ -1835,22 +1872,58 @@ export default function GreetingEditor() {
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold mb-1">Link Expiry (Days)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="365"
-                    value={expiresDays}
-                    onChange={(e) => {
-                      setExpiresDays(e.target.value);
-                      markStepChanged(7);
-                    }}
-                    placeholder="Never expires"
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                  />
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    When expired, the link stops working and all greeting data (names, message, uploaded photos, and imported music) is automatically deleted.
+                <div className="sm:col-span-2 space-y-2">
+                  <label className="block text-xs font-semibold">
+                    Link Expiry (Auto-Deletes All Greeting Data &amp; Uploaded Media)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: 'never', label: 'Never expires' },
+                      { id: '5m', label: '5 Minutes' },
+                      { id: '1h', label: '1 Hour' },
+                      { id: '1d', label: '1 Day' },
+                      { id: '7d', label: '7 Days' },
+                      { id: '30d', label: '30 Days' },
+                      { id: 'custom', label: 'Custom Days' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setExpiryPreset(opt.id);
+                          if (opt.id !== 'custom') setExpiresDays('');
+                          markStepChanged(7);
+                        }}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                          expiryPreset === opt.id
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'border border-slate-200 dark:border-white/15 hover:bg-white/10'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  {expiryPreset === 'custom' && (
+                    <input
+                      type="number"
+                      min="1"
+                      max="365"
+                      value={expiresDays}
+                      onChange={(e) => {
+                        setExpiresDays(e.target.value);
+                        markStepChanged(7);
+                      }}
+                      placeholder="Enter number of days (1-365)"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                    />
+                  )}
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {expiryPreset === '5m'
+                      ? 'Self-destructs permanently 5 minutes after publishing — recipient/sender names, message, uploaded photos, and imported music will be erased.'
+                      : expiryPreset === 'never'
+                      ? 'Link remains active permanently (or choose 5 Minutes / Days above for automatic deletion). Saved Drafts remain editable under My Greetings.'
+                      : 'Once the selected expiry time passes, the link stops working and all greeting data, uploaded photos, and imported music are permanently deleted.'}
                   </p>
                 </div>
               </div>
@@ -1969,7 +2042,13 @@ export default function GreetingEditor() {
       </div>
 
       {publishedGreeting && (
-        <ShareModal greeting={publishedGreeting} onClose={() => setPublishedGreeting(null)} />
+        <ShareModal
+          greeting={publishedGreeting}
+          onClose={() => {
+            setPublishedGreeting(null);
+            setSearchParams({ step: '1' }, { replace: true });
+          }}
+        />
       )}
     </div>
   );

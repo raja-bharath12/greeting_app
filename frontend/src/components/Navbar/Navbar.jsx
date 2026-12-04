@@ -4,11 +4,13 @@ import { Sparkles, Sun, Moon, Menu, X, LogOut, Shield, Bell } from 'lucide-react
 import { useUiTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationContext';
+import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 
 export default function Navbar() {
   const { darkMode, toggleTheme } = useUiTheme();
   const { user, logout } = useAuth();
   const { unreadCount, openInbox } = useNotifications();
+  const { resetDraft } = useGreetingDraft();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -110,6 +112,7 @@ export default function Navbar() {
 
           <Link
             to="/occasions"
+            onClick={() => resetDraft()}
             className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-4 py-2 text-xs font-semibold text-white shadow-glow hover:opacity-95 transition"
           >
             Create Greeting

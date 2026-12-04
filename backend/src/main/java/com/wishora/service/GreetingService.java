@@ -216,6 +216,20 @@ public class GreetingService {
         return purged;
     }
 
+    @Transactional(readOnly = true)
+    public int purgeOrphanedUploads() {
+        List<String> referenced = new ArrayList<>();
+        referenced.addAll(mediaRepository.findAllReferencedMediaUrls());
+        referenced.addAll(mediaRepository.findAllReferencedStorageKeys());
+        referenced.addAll(greetingRepository.findAllReferencedCustomMusicUrls());
+        referenced.addAll(greetingRepository.findAllReferencedCustomVoiceUrls());
+        referenced.addAll(greetingRepository.findAllReferencedVoiceAudioUrls());
+        musicRepository.findAll().forEach(mt -> {
+            if (mt.getAudioUrl() != null) referenced.add(mt.getAudioUrl());
+        });
+        return storageService.purgeOrphanedLocalUploads(referenced, java.time.Duration.ofHours(2));
+    }
+
     public void purgeGreetingNow(Long greetingId) {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);

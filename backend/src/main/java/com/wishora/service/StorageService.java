@@ -18,9 +18,13 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @Service
 public class StorageService {
@@ -155,6 +159,43 @@ public class StorageService {
         } catch (Exception ex) {
             log.warn("Failed to delete local asset {}: {}", key, ex.getMessage());
         }
+    }
+
+    public int purgeOrphanedLocalUploads(Collection<String> referencedUrlsOrKeys, Duration minAge) {
+        Set<String> keepKeys = new HashSet<>();
+        if (referencedUrlsOrKeys != null) {
+            for (String ref : referencedUrlsOrKeys) {
+                if (ref == null || ref.isBlank()) continue;
+                String k = extractManagedStorageKey(ref.trim());
+                if (k != null && !k.isBlank()) {
+                    keepKeys.add(k.replace('\\', '/'));
+                }
+            }
+        }
+        Instant cutoff = Instant.now().minus(minAge);
+        int deleted = 0;
+        for (String folder : Set.of("photos", "music", "voice")) {
+            Path dir = localRoot.resolve(folder).normalize();
+            if (!dir.startsWith(localRoot) || !Files.isDirectory(dir)) {
+                continue;
+            }
+            try (Stream<Path> walk = Files.list(dir)) {
+                for (Path file : walk.toList()) {
+                    if (!Files.isRegularFile(file)) continue;
+                    String relKey = localRoot.relativize(file).toString().replace('\\', '/');
+                    if (keepKeys.contains(relKey)) continue;
+                    Instant modified = Files.getLastModifiedTime(file).toInstant();
+                    if (modified.isBefore(cutoff)) {
+                        if (Files.deleteIfExists(file)) {
+                            deleted++;
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("Failed sweeping orphaned uploads in {}: {}", folder, ex.getMessage());
+            }
+        }
+        return deleted;
     }
 
     private void deleteVideoFile(String filename) {
