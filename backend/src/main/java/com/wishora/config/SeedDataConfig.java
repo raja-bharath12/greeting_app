@@ -187,9 +187,11 @@ public class SeedDataConfig {
                     theme(objectMapper, occMap.get("pongal"), "madurai-folk", "Madurai Temple Gold", "Bright sunlit marigold editorial design with traditional temple kolam and festive confetti.", "laugh", "INTERACTIVE", false, 0, trackByTag.getOrDefault("pongal", defaultTrack),
                             "#fff7ed", "linear-gradient(140deg, #fff7ed 0%, #ffedd5 50%, #fef3c7 100%)", "#c2410c", "#eab308", "flowers", "confetti", "tamil-kolam", "kolam", "editorial", "marquee", "DIYA_LIGHT", "Noto Sans Tamil", null),
 
-                    // CHRISTMAS (3)
-                    theme(objectMapper, occMap.get("christmas"), "snowfall-chalet", "Snowfall Chalet", "Drifting 3D snow crystals, pine garland ornaments, and unwrapped holiday gift box.", "surprise", "INTERACTIVE", false, 0, trackByTag.getOrDefault("christmas", defaultTrack),
-                            "#071f17", "radial-gradient(circle at 50% 10%, #065f46 0%, #071f17 60%, #030e0a 100%)", "#f87171", "#34d399", "snow", "snowfall", "pine-ornaments", "bokeh", "royal-frame", "centered", "GIFT_BOX", "Playfair Display", null),
+                    // CHRISTMAS (4)
+                    theme(objectMapper, occMap.get("christmas"), "snowfall-chalet", "Snowfall Chalet", "Glowing 3D pine trees with blinking multicolor lights, snow crystals, and holiday gift box.", "surprise", "INTERACTIVE", false, 0, trackByTag.getOrDefault("christmas", defaultTrack),
+                            "#071f17", "radial-gradient(circle at 50% 10%, #065f46 0%, #071f17 60%, #030e0a 100%)", "#f87171", "#34d399", "snow", "christmas-tree", "pine-ornaments", "bokeh", "royal-frame", "centered", "GIFT_BOX", "Playfair Display", null),
+                    theme(objectMapper, occMap.get("christmas"), "santa-sleigh-night", "Santa's Midnight Sleigh", "3D Santa Claus riding his reindeer sleigh beneath a glowing winter moon with drifting snow.", "surprise", "INTERACTIVE", false, 0, trackByTag.getOrDefault("christmas", defaultTrack),
+                            "#081024", "radial-gradient(circle at 50% 15%, #1e3a8a 0%, #0b1630 58%, #040814 100%)", "#fde047", "#ef4444", "snow", "santa-sleigh", "holiday-wreath", "bokeh", "glass", "centered", "GIFT_BOX", "Playfair Display", null),
                     theme(objectMapper, occMap.get("christmas"), "nordic-aurora", "Nordic Ice Aurora", "Arctic teal aurora ribbons, frosted glass panel, and holiday foil scratch-card reveal.", "special", "INTERACTIVE", false, 0, trackByTag.getOrDefault("christmas", defaultTrack),
                             "#061826", "linear-gradient(160deg, #061826 0%, #0f766e 50%, #1e293b 100%)", "#7dd3fc", "#a7f3d0", "snow", "aurora", "holiday-wreath", "dots", "glass", "split-showcase", "SCRATCH_CARD", "Plus Jakarta Sans", null),
                     theme(objectMapper, occMap.get("christmas"), "velvet-carol", "Velvet Hearth & Carol", "Warm crimson hearth glow, velvet theater curtain reveal, and storybook memories.", "emotional", "CINEMATIC", true, 199, trackByTag.getOrDefault("christmas", defaultTrack),
@@ -319,6 +321,16 @@ public class SeedDataConfig {
             Theme firstTheme = null;
             for (Theme candidate : desiredThemes) {
                 Theme persisted = themeRepo.findBySlug(candidate.getSlug())
+                        .map(existing -> {
+                            if ("snowfall-chalet".equals(existing.getSlug())
+                                    && existing.getConfigJson() != null
+                                    && existing.getConfigJson().contains("\"snowfall\"")) {
+                                existing.setConfigJson(candidate.getConfigJson());
+                                existing.setDescription(candidate.getDescription());
+                                return themeRepo.save(existing);
+                            }
+                            return existing;
+                        })
                         .orElseGet(() -> themeRepo.save(candidate));
                 if (firstTheme == null) {
                     firstTheme = persisted;

@@ -94,6 +94,332 @@ function AtmosphericCameraRig({ pointerRef, parallaxDepth = 'immersive', scrollP
   return null;
 }
 
+const TREE_LIGHT_COLORS = ['#ef4444', '#fde047', '#22c55e', '#38bdf8', '#e879f9'];
+
+function ChristmasTreeCluster({ position, scale = 1, phaseOffset = 0, speedMult, glowProfile }) {
+  const treeRef = useRef();
+  const starRef = useRef();
+  const bulbMeshRefs = useRef([]);
+  const bulbMatRefs = useRef([]);
+
+  const bulbs = useMemo(() => {
+    const list = [];
+    const totalBulbs = 26;
+    for (let i = 0; i < totalBulbs; i++) {
+      const progress = i / (totalBulbs - 1);
+      const y = -0.62 + progress * 1.95;
+      const tierRadius = Math.max(0.12, (1 - progress * 0.88) * 0.92);
+      const angle = i * 1.25 + phaseOffset;
+      list.push({
+        x: Math.cos(angle) * tierRadius,
+        y,
+        z: Math.sin(angle) * tierRadius,
+        color: TREE_LIGHT_COLORS[i % TREE_LIGHT_COLORS.length],
+        phase: i * 0.65 + phaseOffset,
+      });
+    }
+    return list;
+  }, [phaseOffset]);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime() * speedMult;
+    if (treeRef.current) {
+      treeRef.current.rotation.y = Math.sin(t * 0.28 + phaseOffset) * 0.32 + t * 0.14;
+    }
+    if (starRef.current) {
+      starRef.current.rotation.y = t * 1.3;
+      const starPulse = 1.2 + Math.sin(t * 3.5 + phaseOffset) * 0.6;
+      starRef.current.scale.setScalar(1 + Math.sin(t * 3.5 + phaseOffset) * 0.08);
+      if (starRef.current.material) {
+        starRef.current.material.emissiveIntensity = starPulse * glowProfile.opacityMult;
+      }
+    }
+
+    bulbs.forEach((b, idx) => {
+      const mat = bulbMatRefs.current[idx];
+      const mesh = bulbMeshRefs.current[idx];
+      if (!mat || !mesh) return;
+      // Distinct ON / OFF multicolor blink wave
+      const wave = Math.sin(t * 3.6 + b.phase);
+      const onRatio = wave > -0.15 ? Math.min(1, (wave + 0.15) / 0.55) : 0.04;
+      mat.emissiveIntensity = (0.05 + onRatio * 2.5) * glowProfile.opacityMult;
+      mat.opacity = 0.25 + onRatio * 0.75;
+      mesh.scale.setScalar(0.82 + onRatio * 0.42);
+    });
+  });
+
+  return (
+    <group ref={treeRef} position={position} scale={scale}>
+      {/* Wooden Trunk */}
+      <mesh position={[0, -1.02, 0]}>
+        <cylinderGeometry args={[0.14, 0.18, 0.56, 12]} />
+        <meshStandardMaterial color="#5c3a21" roughness={0.85} />
+      </mesh>
+      {/* 4 Pine Cones */}
+      <mesh position={[0, -0.45, 0]}>
+        <coneGeometry args={[1.0, 0.95, 16]} />
+        <meshStandardMaterial color="#064e3b" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 0.12, 0]}>
+        <coneGeometry args={[0.82, 0.85, 16]} />
+        <meshStandardMaterial color="#065f46" roughness={0.72} />
+      </mesh>
+      <mesh position={[0, 0.65, 0]}>
+        <coneGeometry args={[0.62, 0.75, 16]} />
+        <meshStandardMaterial color="#047857" roughness={0.7} />
+      </mesh>
+      <mesh position={[0, 1.12, 0]}>
+        <coneGeometry args={[0.42, 0.65, 16]} />
+        <meshStandardMaterial color="#059669" roughness={0.68} />
+      </mesh>
+
+      {/* Glowing Bethlehem Star Topper */}
+      <mesh ref={starRef} position={[0, 1.56, 0]}>
+        <octahedronGeometry args={[0.19, 0]} />
+        <meshStandardMaterial
+          color="#fef08a"
+          emissive="#facc15"
+          emissiveIntensity={1.6}
+          metalness={0.35}
+          roughness={0.2}
+        />
+      </mesh>
+
+      {/* Blinking Multi-Color Fairy Lights */}
+      {bulbs.map((b, idx) => (
+        <mesh
+          key={idx}
+          ref={(el) => {
+            bulbMeshRefs.current[idx] = el;
+          }}
+          position={[b.x, b.y, b.z]}
+        >
+          <sphereGeometry args={[0.068, 10, 10]} />
+          <meshStandardMaterial
+            ref={(el) => {
+              bulbMatRefs.current[idx] = el;
+            }}
+            color={b.color}
+            emissive={b.color}
+            emissiveIntensity={1.5}
+            transparent
+            opacity={0.95}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function ChristmasTreesScene({ speedMult, glowProfile }) {
+  return (
+    <group>
+      <ChristmasTreeCluster
+        position={[2.05, -0.35, -0.9]}
+        scale={1.0}
+        phaseOffset={0}
+        speedMult={speedMult}
+        glowProfile={glowProfile}
+      />
+      <ChristmasTreeCluster
+        position={[-2.15, -0.58, -1.45]}
+        scale={0.78}
+        phaseOffset={1.9}
+        speedMult={speedMult}
+        glowProfile={glowProfile}
+      />
+    </group>
+  );
+}
+
+function SantaSleighScene({ speedMult, glowProfile }) {
+  const caravanRef = useRef();
+  const rudolphNoseRef = useRef();
+  const reindeerRefs = useRef([]);
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime() * speedMult;
+    if (caravanRef.current) {
+      // Smooth continuous flight loop from left to right across winter moon sky
+      const loopDur = 11;
+      const progress = ((t * 0.85) % loopDur) / loopDur;
+      const x = -5.4 + progress * 10.8;
+      const y = 0.82 + Math.sin(progress * Math.PI * 2) * 0.42 + Math.sin(t * 2.6) * 0.06;
+      const z = -1.25 + Math.cos(progress * Math.PI) * 0.45;
+      caravanRef.current.position.set(x, y, z);
+      caravanRef.current.rotation.z = Math.cos(progress * Math.PI * 2) * 0.11;
+      caravanRef.current.rotation.y = -0.18 + Math.sin(progress * Math.PI) * 0.2;
+    }
+
+    reindeerRefs.current.forEach((deer, idx) => {
+      if (!deer) return;
+      deer.position.y = Math.sin(t * 6.5 + idx * 1.1) * 0.09;
+      deer.rotation.z = Math.sin(t * 6.5 + idx * 1.1) * 0.09;
+    });
+
+    if (rudolphNoseRef.current) {
+      rudolphNoseRef.current.emissiveIntensity = (1.1 + Math.sin(t * 7) * 0.9) * glowProfile.opacityMult;
+    }
+  });
+
+  const reindeerOffsets = [1.05, 1.95, 2.85];
+
+  return (
+    <group>
+      {/* Luminous Winter Full Moon */}
+      <mesh position={[-1.9, 1.45, -3.1]}>
+        <sphereGeometry args={[0.92, 28, 28]} />
+        <meshStandardMaterial color="#fef9c3" emissive="#fde68a" emissiveIntensity={0.75} roughness={0.4} />
+      </mesh>
+      <mesh position={[-1.9, 1.45, -3.18]}>
+        <sphereGeometry args={[1.18, 24, 24]} />
+        <meshBasicMaterial color="#fde68a" transparent opacity={0.14 * glowProfile.opacityMult} depthWrite={false} />
+      </mesh>
+
+      {/* Flying Santa Sleigh + Reindeer Caravan */}
+      <group ref={caravanRef} scale={0.78}>
+        {/* Santa Sleigh */}
+        <group position={[-0.45, 0, 0]}>
+          {/* Gold Runners */}
+          <mesh position={[0, -0.34, 0.24]}>
+            <boxGeometry args={[1.38, 0.05, 0.05]} />
+            <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={0.45} metalness={0.7} roughness={0.2} />
+          </mesh>
+          <mesh position={[0, -0.34, -0.24]}>
+            <boxGeometry args={[1.38, 0.05, 0.05]} />
+            <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={0.45} metalness={0.7} roughness={0.2} />
+          </mesh>
+          {/* Crimson Sleigh Carriage */}
+          <mesh position={[0, -0.06, 0]}>
+            <boxGeometry args={[1.05, 0.44, 0.56]} />
+            <meshStandardMaterial color="#dc2626" metalness={0.2} roughness={0.35} />
+          </mesh>
+          <mesh position={[-0.42, 0.26, 0]} rotation={[0, 0, 0.25]}>
+            <boxGeometry args={[0.22, 0.36, 0.56]} />
+            <meshStandardMaterial color="#b91c1c" />
+          </mesh>
+          {/* Gold Trim */}
+          <mesh position={[0, 0.16, 0]}>
+            <boxGeometry args={[1.08, 0.05, 0.58]} />
+            <meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.35} metalness={0.6} />
+          </mesh>
+          {/* Gift Boxes in Sleigh */}
+          <mesh position={[-0.28, 0.28, 0.08]}>
+            <boxGeometry args={[0.24, 0.24, 0.24]} />
+            <meshStandardMaterial color="#10b981" />
+          </mesh>
+          <mesh position={[-0.24, 0.25, -0.14]}>
+            <boxGeometry args={[0.2, 0.2, 0.2]} />
+            <meshStandardMaterial color="#38bdf8" />
+          </mesh>
+
+          {/* Santa Claus Figure */}
+          <group position={[0.14, 0.32, 0]}>
+            {/* Coat */}
+            <mesh position={[0, 0, 0]}>
+              <cylinderGeometry args={[0.16, 0.22, 0.36, 12]} />
+              <meshStandardMaterial color="#ef4444" />
+            </mesh>
+            {/* White Collar & Hat Brim */}
+            <mesh position={[0, 0.18, 0]}>
+              <torusGeometry args={[0.14, 0.04, 8, 16]} />
+              <meshStandardMaterial color="#f8fafc" />
+            </mesh>
+            {/* Head */}
+            <mesh position={[0, 0.3, 0]}>
+              <sphereGeometry args={[0.13, 12, 12]} />
+              <meshStandardMaterial color="#fed7aa" />
+            </mesh>
+            {/* White Beard */}
+            <mesh position={[0.08, 0.24, 0]}>
+              <sphereGeometry args={[0.09, 10, 10]} />
+              <meshStandardMaterial color="#f8fafc" />
+            </mesh>
+            {/* Santa Hat */}
+            <mesh position={[-0.03, 0.46, 0]} rotation={[0, 0, 0.35]}>
+              <coneGeometry args={[0.12, 0.26, 12]} />
+              <meshStandardMaterial color="#dc2626" />
+            </mesh>
+            <mesh position={[-0.09, 0.58, 0]}>
+              <sphereGeometry args={[0.045, 8, 8]} />
+              <meshStandardMaterial color="#ffffff" />
+            </mesh>
+          </group>
+        </group>
+
+        {/* Golden Reins */}
+        <mesh position={[1.45, 0.02, 0.14]}>
+          <boxGeometry args={[2.65, 0.018, 0.018]} />
+          <meshBasicMaterial color="#fde047" transparent opacity={0.8} />
+        </mesh>
+        <mesh position={[1.45, 0.02, -0.14]}>
+          <boxGeometry args={[2.65, 0.018, 0.018]} />
+          <meshBasicMaterial color="#fde047" transparent opacity={0.8} />
+        </mesh>
+
+        {/* Reindeer Caravan (with Rudolph Leading) */}
+        {reindeerOffsets.map((rx, idx) => {
+          const isRudolph = idx === reindeerOffsets.length - 1;
+          return (
+            <group
+              key={idx}
+              ref={(el) => {
+                reindeerRefs.current[idx] = el;
+              }}
+              position={[rx, 0, idx % 2 === 0 ? 0.1 : -0.1]}
+            >
+              {/* Body */}
+              <mesh position={[0, 0, 0]}>
+                <boxGeometry args={[0.46, 0.22, 0.2]} />
+                <meshStandardMaterial color="#92400e" roughness={0.65} />
+              </mesh>
+              {/* Neck & Head */}
+              <mesh position={[0.2, 0.16, 0]} rotation={[0, 0, -0.45]}>
+                <boxGeometry args={[0.12, 0.24, 0.12]} />
+                <meshStandardMaterial color="#92400e" />
+              </mesh>
+              <mesh position={[0.28, 0.28, 0]}>
+                <boxGeometry args={[0.18, 0.12, 0.13]} />
+                <meshStandardMaterial color="#b45309" />
+              </mesh>
+              {/* Antlers */}
+              <mesh position={[0.24, 0.42, 0.06]} rotation={[0.2, 0, -0.2]}>
+                <cylinderGeometry args={[0.014, 0.022, 0.2, 6]} />
+                <meshStandardMaterial color="#fcd34d" />
+              </mesh>
+              <mesh position={[0.24, 0.42, -0.06]} rotation={[-0.2, 0, -0.2]}>
+                <cylinderGeometry args={[0.014, 0.022, 0.2, 6]} />
+                <meshStandardMaterial color="#fcd34d" />
+              </mesh>
+              {/* Galloping Legs */}
+              <mesh position={[0.16, -0.18, 0.06]} rotation={[0, 0, 0.35]}>
+                <boxGeometry args={[0.05, 0.22, 0.05]} />
+                <meshStandardMaterial color="#78350f" />
+              </mesh>
+              <mesh position={[-0.16, -0.18, -0.06]} rotation={[0, 0, -0.35]}>
+                <boxGeometry args={[0.05, 0.22, 0.05]} />
+                <meshStandardMaterial color="#78350f" />
+              </mesh>
+              {/* Rudolph's Glowing Red Nose */}
+              {isRudolph && (
+                <mesh position={[0.38, 0.28, 0]}>
+                  <sphereGeometry args={[0.048, 10, 10]} />
+                  <meshStandardMaterial
+                    ref={rudolphNoseRef}
+                    color="#ef4444"
+                    emissive="#ef4444"
+                    emissiveIntensity={2.2}
+                  />
+                </mesh>
+              )}
+            </group>
+          );
+        })}
+      </group>
+    </group>
+  );
+}
+
 function Floating3DShapes({
   scene3d,
   accent,
@@ -294,7 +620,7 @@ function SceneParticles({
   const baseCount =
     scene3d === 'galaxy'
       ? 260
-      : scene3d === 'snowfall'
+      : scene3d === 'snowfall' || scene3d === 'christmas-tree' || scene3d === 'santa-sleigh'
       ? 210
       : scene3d === 'bokeh-orbs'
       ? 95
@@ -306,6 +632,9 @@ function SceneParticles({
     const col = new Float32Array(count * 3);
     const c1 = new THREE.Color(accent);
     const c2 = new THREE.Color(secondary || accent);
+    const snowWhite = new THREE.Color('#f8fafc');
+    const isSnowyHoliday =
+      scene3d === 'snowfall' || scene3d === 'christmas-tree' || scene3d === 'santa-sleigh';
 
     for (let i = 0; i < count; i++) {
       if (scene3d === 'galaxy') {
@@ -334,7 +663,9 @@ function SceneParticles({
         pos[i * 3 + 2] = (Math.random() - 0.5) * 7;
       }
 
-      const mixed = c1.clone().lerp(c2, (i % 7) / 6);
+      const mixed = isSnowyHoliday
+        ? (i % 5 === 0 ? c1 : snowWhite)
+        : c1.clone().lerp(c2, (i % 7) / 6);
       col[i * 3] = mixed.r;
       col[i * 3 + 1] = mixed.g;
       col[i * 3 + 2] = mixed.b;
@@ -400,7 +731,7 @@ function SceneParticles({
       } else if (scene3d === 'rain') {
         pointsRef.current.position.y = 1.8 - ((t * 1.15) % 3.6);
         pointsRef.current.rotation.z = -0.08;
-      } else if (scene3d === 'snowfall' || scene3d === 'petals') {
+      } else if (scene3d === 'snowfall' || scene3d === 'christmas-tree' || scene3d === 'santa-sleigh' || scene3d === 'petals') {
         pointsRef.current.position.y = 1.5 - ((t * 0.35) % 3);
         pointsRef.current.rotation.y = Math.sin(t * 0.2) * 0.2;
       } else {
@@ -502,6 +833,14 @@ function SceneParticles({
           </bufferGeometry>
           <lineBasicMaterial color={secondary || accent} transparent opacity={Math.min(0.95, 0.72 * glowProfile.opacityMult)} />
         </lineSegments>
+      )}
+
+      {scene3d === 'christmas-tree' && (
+        <ChristmasTreesScene speedMult={speedMult} glowProfile={glowProfile} />
+      )}
+
+      {scene3d === 'santa-sleigh' && (
+        <SantaSleighScene speedMult={speedMult} glowProfile={glowProfile} />
       )}
 
       <Floating3DShapes

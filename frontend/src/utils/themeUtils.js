@@ -146,6 +146,8 @@ export const SCENE_3D_OPTIONS = [
   { id: 'rings', label: 'Orbital Rings', tag: 'Golden Orbit' },
   { id: 'petals', label: 'Swirling Petals', tag: 'Spring Breeze' },
   { id: 'snowfall', label: 'Snow Crystals', tag: 'Winter Drift' },
+  { id: 'christmas-tree', label: 'Christmas Tree Lights', tag: 'Multicolor Glow' },
+  { id: 'santa-sleigh', label: "Santa's Sleigh & Deer", tag: 'Flying Sky Ride' },
   { id: 'rain', label: 'Monsoon Streaks', tag: 'Rain & Mist' },
   { id: 'confetti', label: '3D Confetti', tag: 'Tumbling Foil' },
   { id: 'constellation', label: 'Star Constellation', tag: 'Linked Nodes' },
@@ -169,6 +171,8 @@ export const ATMOSPHERE_MOOD_PRESETS = [
   { id: 'celestial-night', label: 'Meteor Night', scene3d: 'meteor-shower', atmosphereSpeed: 'dynamic', atmosphereGlow: 'vivid' },
   { id: 'festive-lotus', label: 'Sacred Glow', scene3d: 'floating-lotus', atmosphereSpeed: 'calm', atmosphereGlow: 'vivid' },
   { id: 'monsoon-cozy', label: 'Monsoon Mist', scene3d: 'rain', atmosphereSpeed: 'balanced', atmosphereGlow: 'soft' },
+  { id: 'christmas-tree-lights', label: 'Christmas Tree Lights', scene3d: 'christmas-tree', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
+  { id: 'santa-sleigh-flight', label: 'Santa & Reindeer', scene3d: 'santa-sleigh', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
 ];
 
 export const CARD_STYLE_OPTIONS = [
