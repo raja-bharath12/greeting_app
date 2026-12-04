@@ -18,11 +18,9 @@ import {
   PHOTO_LAYOUT_THEMES,
   PHOTO_MOTION_OPTIONS,
   PHOTO_MOTION_SPEEDS,
-  GIFT_STYLES,
   parseThemeConfig,
   isLightColor,
   safeParseJsonArray,
-  safeParseJsonObject,
 } from '../../utils/themeUtils';
 import GreetingExperiencePlayer from '../Animations/GreetingExperiencePlayer';
 import OccasionMotifOverlay from '../Animations/OccasionMotifOverlay';
@@ -584,19 +582,6 @@ export default function GreetingEditor() {
   const removeChapter = (idx) => {
     const next = chapters.filter((_, i) => i !== idx);
     updateDraft({ chaptersJson: JSON.stringify(next) });
-  };
-
-  const eventCfg = safeParseJsonObject(draft.eventConfigJson, {});
-  const giftCfg = safeParseJsonObject(draft.giftConfigJson, {});
-
-  const patchEventCfg = (patch) => {
-    const next = { ...eventCfg, ...patch };
-    updateDraft({ eventConfigJson: JSON.stringify(next) });
-  };
-
-  const patchGiftCfg = (patch) => {
-    const next = { ...giftCfg, ...patch };
-    updateDraft({ giftConfigJson: JSON.stringify(next) });
   };
 
   const applyTimeCapsulePreset = (type) => {
@@ -1692,84 +1677,6 @@ export default function GreetingEditor() {
                     onChange={(e) => setExpiresDays(e.target.value)}
                     placeholder="Never expires"
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-
-              {/* Event Invitation & RSVP + Digital Gift Envelope */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-4 space-y-3">
-                  <label className="flex items-center justify-between text-xs font-bold">
-                    <span>Event Invitation & RSVP Form</span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(eventCfg.rsvpEnabled)}
-                      onChange={(e) => patchEventCfg({ rsvpEnabled: e.target.checked })}
-                      className="accent-amber-400"
-                    />
-                  </label>
-                  <input
-                    value={eventCfg.eventTitle || ''}
-                    onChange={(e) => patchEventCfg({ eventTitle: e.target.value })}
-                    placeholder="Event Title (e.g., Wedding Reception)"
-                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="datetime-local"
-                    value={eventCfg.eventDate || ''}
-                    onChange={(e) => patchEventCfg({ eventDate: e.target.value })}
-                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
-                  />
-                  <input
-                    value={eventCfg.venueName || ''}
-                    onChange={(e) => patchEventCfg({ venueName: e.target.value })}
-                    placeholder="Venue Name (e.g., Leela Palace)"
-                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
-                  />
-                  <input
-                    value={eventCfg.venueAddress || ''}
-                    onChange={(e) => patchEventCfg({ venueAddress: e.target.value })}
-                    placeholder="Address / Google Maps URL (optional)"
-                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
-                  />
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-4 space-y-3">
-                  <label className="flex items-center justify-between text-xs font-bold">
-                    <span>Digital Gift Envelope / Voucher</span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(giftCfg.giftEnabled)}
-                      onChange={(e) => patchGiftCfg({ giftEnabled: e.target.checked })}
-                      className="accent-amber-400"
-                    />
-                  </label>
-                  <select
-                    value={giftCfg.giftStyle || 'gold-envelope'}
-                    onChange={(e) => patchGiftCfg({ giftStyle: e.target.value })}
-                    className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                  >
-                    {GIFT_STYLES.map((gs) => (
-                      <option key={gs.id} value={gs.id}>{gs.label}</option>
-                    ))}
-                  </select>
-                  <input
-                    value={giftCfg.giftTitle || ''}
-                    onChange={(e) => patchGiftCfg({ giftTitle: e.target.value })}
-                    placeholder="Gift Title (e.g., Birthday Treat / Shagun)"
-                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
-                  />
-                  <input
-                    value={giftCfg.giftAmountOrHint || ''}
-                    onChange={(e) => patchGiftCfg({ giftAmountOrHint: e.target.value })}
-                    placeholder="Amount or Hint (e.g., ₹2,001 / Coffee Voucher)"
-                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
-                  />
-                  <input
-                    value={giftCfg.giftCodeOrLink || ''}
-                    onChange={(e) => patchGiftCfg({ giftCodeOrLink: e.target.value })}
-                    placeholder="Gift Code, UPI ID, or Claim URL"
-                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs"
                   />
                 </div>
               </div>
