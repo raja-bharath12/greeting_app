@@ -217,7 +217,8 @@ export default function GreetingEditor() {
   const [videoJob, setVideoJob] = useState(null);
   const [publishedGreeting, setPublishedGreeting] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
-  const [statusNote, setStatusNote] = useState('');
+  const [draftSaved, setDraftSaved] = useState(false);
+  const setStatusNote = () => {};
 
   // Live Preview Stage controls
   const [previewRevealMode, setPreviewRevealMode] = useState(false);
@@ -728,7 +729,8 @@ export default function GreetingEditor() {
       updateDraft({ id: saved.id }, { step: 7 });
 
       if (asDraftOnly) {
-        setStatusNote('Draft saved to your account with custom theme design.');
+        setDraftSaved(true);
+        setTimeout(() => setDraftSaved(false), 2500);
         return;
       }
 
@@ -803,54 +805,17 @@ export default function GreetingEditor() {
 
   return (
     <div className="space-y-6">
-      {/* Stepper (sequential one-by-one progression; green only when modified) */}
-      <div className="space-y-2">
-        <div className="flex gap-2 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-4 sm:overflow-visible lg:grid-cols-7">
-          {STEPS.map((s) => {
-            const Icon = s.icon;
-            const active = step === s.id;
-            const changed = Boolean(draft.changedSteps?.[s.id]);
-            const locked = s.id > maxUnlockedStep;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => goToStep(s.id)}
-                title={
-                  locked
-                    ? `Complete Step ${maxUnlockedStep} first`
-                    : changed
-                    ? `Step ${s.id}: Customized`
-                    : `Step ${s.id}: Unchanged defaults`
-                }
-                className={`flex shrink-0 min-w-[144px] sm:min-w-0 snap-start items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
-                  active
-                    ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
-                    : changed
-                    ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
-                    : locked
-                    ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/40 dark:bg-white/[0.015] text-slate-400 opacity-55 cursor-not-allowed'
-                    : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
-                }`}
-              >
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/10 dark:bg-white/10">
-                  {locked ? (
-                    <Lock className="h-3.5 w-3.5" />
-                  ) : changed ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <Icon className="h-3.5 w-3.5" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider opacity-70">Step {s.id}</p>
-                  <p className="truncate text-[11px] font-semibold">{s.label}</p>
-                </div>
-              </button>
-            );
-          })}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-500">
+            Advanced Theme &amp; Greeting Studio
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-bold sm:text-4xl">
+            Design &amp; Personalise Your Experience
+          </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400 px-1">
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-amber-400" /> Current Step
           </span>
@@ -866,14 +831,56 @@ export default function GreetingEditor() {
         </div>
       </div>
 
+      {/* Stepper (sequential one-by-one progression; green only when modified) */}
+      <div className="flex gap-2 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-4 sm:overflow-visible lg:grid-cols-7">
+        {STEPS.map((s) => {
+          const Icon = s.icon;
+          const active = step === s.id;
+          const changed = Boolean(draft.changedSteps?.[s.id]);
+          const locked = s.id > maxUnlockedStep;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => goToStep(s.id)}
+              title={
+                locked
+                  ? `Complete Step ${maxUnlockedStep} first`
+                  : changed
+                  ? `Step ${s.id}: Customized`
+                  : `Step ${s.id}: Unchanged defaults`
+              }
+              className={`flex shrink-0 min-w-[144px] sm:min-w-0 snap-start items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
+                active
+                  ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
+                  : changed
+                  ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
+                  : locked
+                  ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/40 dark:bg-white/[0.015] text-slate-400 opacity-55 cursor-not-allowed'
+                  : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
+              }`}
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/10 dark:bg-white/10">
+                {locked ? (
+                  <Lock className="h-3.5 w-3.5" />
+                ) : changed ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Icon className="h-3.5 w-3.5" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wider opacity-70">Step {s.id}</p>
+                <p className="truncate text-[11px] font-semibold">{s.label}</p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
       {errorMsg && (
         <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-500 dark:text-rose-300">
           {errorMsg}
-        </div>
-      )}
-      {statusNote && (
-        <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-200">
-          {statusNote}
         </div>
       )}
 
@@ -1629,7 +1636,7 @@ export default function GreetingEditor() {
                     onClick={() => saveAndPublish(true)}
                     className="rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2 text-xs font-semibold hover:bg-white/10"
                   >
-                    Save Draft
+                    {draftSaved ? 'Saved ✓' : 'Save Draft'}
                   </button>
                   <button
                     type="button"
