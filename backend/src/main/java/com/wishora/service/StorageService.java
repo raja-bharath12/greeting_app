@@ -14,7 +14,11 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -22,6 +26,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -321,5 +326,88 @@ public class StorageService {
         };
     }
 
+    public Optional<LoadedAsset> loadAssetBytes(String urlOrKey, int maxBytes) {
+        if (urlOrKey == null || urlOrKey.isBlank() || urlOrKey.contains("-dev-chime")) {
+            return Optional.empty();
+        }
+        String trimmed = urlOrKey.trim();
+
+        // Data URI support
+        if (trimmed.startsWith("data:") && trimmed.contains(";base64,")) {
+            try {
+                int commaIdx = trimmed.indexOf(',');
+                String header = trimmed.substring(5, commaIdx);
+                String mime = header.split(";")[0];
+                byte[] decoded = java.util.Base64.getDecoder().decode(trimmed.substring(commaIdx + 1));
+                if (decoded.length <= maxBytes) {
+                    return Optional.of(new LoadedAsset(decoded, mime));
+                }
+            } catch (Exception ignored) {
+                return Optional.empty();
+            }
+        }
+
+        // Local storage resolution
+        String key = extractManagedStorageKey(trimmed);
+        if (key != null && !key.isBlank()) {
+            try {
+                Path target = localRoot.resolve(key).normalize();
+                if (target.startsWith(localRoot) && Files.isRegularFile(target)) {
+                    long size = Files.size(target);
+                    if (size > 0 && size <= maxBytes) {
+                        String mime = Files.probeContentType(target);
+                        if (mime == null || mime.isBlank() || "application/octet-stream".equalsIgnoreCase(mime)) {
+                            String ext = key.contains(".") ? key.substring(key.lastIndexOf('.')).toLowerCase() : "";
+                            mime = inferMimeFromExtension(ext);
+                        }
+                        return Optional.of(new LoadedAsset(Files.readAllBytes(target), mime));
+                    }
+                }
+            } catch (Exception ex) {
+                log.debug("Could not read local asset {}: {}", key, ex.getMessage());
+            }
+        }
+
+        // Remote HTTP/HTTPS asset fetch (e.g., S3/CloudFront/stock tracks/external URLs)
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            try {
+                HttpClient client = HttpClient.newBuilder()
+                        .followRedirects(HttpClient.Redirect.NORMAL)
+                        .connectTimeout(Duration.ofSeconds(5))
+                        .build();
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create(trimmed))
+                        .timeout(Duration.ofSeconds(8))
+                        .header("User-Agent", "Wishora-Keepsake-Exporter/1.0")
+                        .GET()
+                        .build();
+                HttpResponse<InputStream> res = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
+                if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                    try (InputStream in = res.body()) {
+                        byte[] data = in.readNBytes(maxBytes + 1);
+                        if (data.length > 0 && data.length <= maxBytes) {
+                            String mime = res.headers().firstValue("Content-Type")
+                                    .map(v -> v.split(";")[0].trim())
+                                    .orElse(null);
+                            if (mime == null || mime.isBlank() || "application/octet-stream".equalsIgnoreCase(mime)) {
+                                String pathPart = URI.create(trimmed).getPath();
+                                String ext = pathPart != null && pathPart.contains(".")
+                                        ? pathPart.substring(pathPart.lastIndexOf('.')).toLowerCase()
+                                        : "";
+                                mime = inferMimeFromExtension(ext);
+                            }
+                            return Optional.of(new LoadedAsset(data, mime));
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                log.debug("Could not fetch remote asset {}: {}", trimmed, ex.getMessage());
+            }
+        }
+
+        return Optional.empty();
+    }
+
     public record StoredAsset(String url, String key, Long sizeBytes, String mimeType, String mode) {}
+    public record LoadedAsset(byte[] bytes, String contentType) {}
 }

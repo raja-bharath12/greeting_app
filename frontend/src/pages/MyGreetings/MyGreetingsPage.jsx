@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, ExternalLink, Trash2, Edit3, Ban, Plus, Sparkles, MessageCircleHeart, Copy, Check, Users, Bell } from 'lucide-react';
+import { Eye, ExternalLink, Trash2, Edit3, Ban, Plus, Sparkles, MessageCircleHeart, Copy, Check, Users, Bell, Download } from 'lucide-react';
 import { wishoraApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 import { useNotifications } from '../../contexts/NotificationContext';
+import DownloadKeepsakeModal from '../../components/GreetingEditor/DownloadKeepsakeModal';
 
 export default function MyGreetingsPage() {
   const { user } = useAuth();
@@ -13,6 +14,7 @@ export default function MyGreetingsPage() {
   const [greetings, setGreetings] = useState([]);
   const [recentLinks, setRecentLinks] = useState([]);
   const [copiedSlug, setCopiedSlug] = useState('');
+  const [downloadGreeting, setDownloadGreeting] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
@@ -90,6 +92,14 @@ export default function MyGreetingsPage() {
                       {copiedSlug === item.slug ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                       {copiedSlug === item.slug ? 'Copied' : 'Copy'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setDownloadGreeting(item)}
+                      className="rounded-xl border border-white/15 p-2 hover:bg-white/10"
+                      title="Download offline keepsake"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </button>
                     <Link
                       to={`/g/${item.slug}`}
                       target="_blank"
@@ -104,6 +114,11 @@ export default function MyGreetingsPage() {
             </div>
           </div>
         )}
+        <DownloadKeepsakeModal
+          open={Boolean(downloadGreeting)}
+          onClose={() => setDownloadGreeting(null)}
+          greeting={downloadGreeting}
+        />
       </div>
     );
   }
@@ -337,6 +352,16 @@ export default function MyGreetingsPage() {
                   {!g.blocked && (
                     <button
                       type="button"
+                      onClick={() => setDownloadGreeting(g)}
+                      className="rounded-xl border border-emerald-500/35 p-2 text-emerald-500 dark:text-emerald-300 hover:bg-emerald-500/10"
+                      title="Download offline keepsake (.html, .mp4, .pdf, .png)"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {!g.blocked && (
+                    <button
+                      type="button"
                       onClick={() => handleEdit(g)}
                       className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 py-2 text-xs font-semibold hover:bg-white/10"
                     >
@@ -369,6 +394,13 @@ export default function MyGreetingsPage() {
           })}
         </div>
       )}
+
+      <DownloadKeepsakeModal
+        open={Boolean(downloadGreeting)}
+        onClose={() => setDownloadGreeting(null)}
+        greeting={downloadGreeting}
+        preferOwnerEndpoint
+      />
     </div>
   );
 }

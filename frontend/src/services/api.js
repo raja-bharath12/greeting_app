@@ -96,6 +96,17 @@ export const wishoraApi = {
     api.get(`/api/public/greetings/${slug}`, { params: password ? { password } : {} }).then((r) => r.data),
   unlockPublicGreeting: (slug, password) =>
     api.post(`/api/public/greetings/${slug}/unlock`, { password }).then((r) => r.data),
+  downloadPublicGreetingFile: (slug, format, password = '') =>
+    api.get(`/api/public/greetings/${slug}/download/${format}`, {
+      responseType: 'blob',
+      timeout: format === 'video.mp4' ? 120000 : 45000,
+      headers: password ? { 'X-Greeting-Password': password } : {},
+    }),
+  downloadOwnedGreetingFile: (id, format) =>
+    api.get(`/api/greetings/${id}/download/${format}`, {
+      responseType: 'blob',
+      timeout: format === 'video.mp4' ? 120000 : 45000,
+    }),
   reactToGreeting: (slug, payload) =>
     api.post(`/api/public/greetings/${slug}/reactions`, payload).then((r) => r.data),
   submitRsvp: (slug, payload) =>

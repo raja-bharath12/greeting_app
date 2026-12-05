@@ -17,6 +17,7 @@ import EventRsvpCard from './EventRsvpCard';
 import GiftEnvelopeCard from './GiftEnvelopeCard';
 import AudioPlayer from '../AudioPlayer/AudioPlayer';
 import VideoPlayer from '../VideoPlayer/VideoPlayer';
+import DownloadKeepsakeModal from '../GreetingEditor/DownloadKeepsakeModal';
 import {
   parseThemeConfig,
   getSafeTextPalette,
@@ -60,6 +61,7 @@ export default function GreetingExperiencePlayer({
   fullScreen = false,
   allowReactions = true,
   showSafeZoneGuide = false,
+  unlockedPassword = '',
 }) {
   const cfg = parseThemeConfig(greeting.themeConfigJson);
   const safePalette = getSafeTextPalette(cfg);
@@ -80,6 +82,7 @@ export default function GreetingExperiencePlayer({
   const [sendingReaction, setSendingReaction] = useState(false);
   const [reactionSentMsg, setReactionSentMsg] = useState('');
   const [fireworksBursts, setFireworksBursts] = useState([]);
+  const [downloadOpen, setDownloadOpen] = useState(false);
 
   // Synced Word-by-Word Karaoke Narration state
   const [karaokePlaying, setKaraokePlaying] = useState(false);
@@ -280,67 +283,6 @@ export default function GreetingExperiencePlayer({
     });
   };
 
-  const downloadKeepsakeCard = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1350;
-    const ctx = canvas.getContext('2d');
-
-    const grad = ctx.createLinearGradient(0, 0, 1080, 1350);
-    grad.addColorStop(0, cfg.bg || '#0f0c14');
-    grad.addColorStop(1, lightBg ? '#fef3c7' : '#1b1430');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 1080, 1350);
-
-    ctx.strokeStyle = cfg.accent;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(54, 54, 972, 1242);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(72, 72, 936, 1206);
-
-    ctx.fillStyle = cfg.accent;
-    ctx.font = 'bold 28px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText((greeting.occasionName || 'CELEBRATION').toUpperCase(), 540, 150);
-
-    ctx.fillStyle = safePalette.primaryText;
-    ctx.font = 'bold 72px serif';
-    ctx.fillText(greeting.recipientName || 'Dear Friend', 540, 265);
-
-    ctx.fillStyle = lightBg ? '#1e293b' : '#e2e8f0';
-    ctx.font = '34px sans-serif';
-    const words = messageText.split(' ');
-    const lines = [];
-    let current = '';
-    for (const word of words) {
-      const test = current ? `${current} ${word}` : word;
-      if (ctx.measureText(test).width > 800) {
-        lines.push(current);
-        current = word;
-      } else {
-        current = test;
-      }
-    }
-    if (current) lines.push(current);
-
-    let y = 410;
-    for (const line of lines.slice(0, 14)) {
-      ctx.fillText(line, 540, y);
-      y += 52;
-    }
-
-    if (greeting.senderName) {
-      ctx.fillStyle = cfg.accent;
-      ctx.font = 'bold 46px serif';
-      ctx.fillText(greeting.senderName, 540, 1185);
-    }
-
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = `${(greeting.recipientName || 'keepsake').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-card.png`;
-    a.click();
-  };
-
   const submitReaction = async (emojiToUse) => {
     const emoji = emojiToUse || selectedEmoji;
     if (!greeting.slug) {
@@ -537,10 +479,10 @@ export default function GreetingExperiencePlayer({
               </button>
               <button
                 type="button"
-                onClick={downloadKeepsakeCard}
+                onClick={() => setDownloadOpen(true)}
                 className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full border border-white/20 bg-black/45 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md hover:scale-105 transition"
               >
-                <Download className="h-3.5 w-3.5" style={{ color: cfg.accent }} /> Save Card
+                <Download className="h-3.5 w-3.5" style={{ color: cfg.accent }} /> Download Offline
               </button>
             </>
           )}
@@ -1025,6 +967,13 @@ export default function GreetingExperiencePlayer({
           </motion.div>
         )}
       </AnimatePresence>
+
+      <DownloadKeepsakeModal
+        open={downloadOpen}
+        onClose={() => setDownloadOpen(false)}
+        greeting={greeting}
+        unlockedPassword={unlockedPassword}
+      />
     </div>
   );
 }

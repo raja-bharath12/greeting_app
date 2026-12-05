@@ -180,6 +180,56 @@ public class GreetingService {
     }
 
     @Transactional
+    public Greeting resolveAccessiblePublicGreeting(String slug, String password) {
+        SharedLink link = sharedLinkRepository.findBySlug(slug)
+                .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (isBlockedForPublic(link.getGreeting())) {
+            throw new BadRequestException("This greeting has been blocked by an administrator for platform safety.");
+        }
+        if (Boolean.TRUE.equals(link.getRevoked())) {
+            throw new BadRequestException("This greeting link has been revoked by the sender.");
+        }
+        if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
+            purgeGreetingNow(link.getGreeting().getId());
+            throw new BadRequestException("This greeting link has expired and its data has been deleted.");
+        }
+
+        Greeting g = link.getGreeting();
+        boolean passwordRequired = link.getPasswordHash() != null && !link.getPasswordHash().isBlank();
+        if (passwordRequired) {
+            if (password == null || !passwordEncoder.matches(password, link.getPasswordHash())) {
+                throw new UnauthorizedException("Please unlock this greeting with its passcode before downloading.");
+            }
+        }
+        if (g.getScheduledAt() != null && g.getScheduledAt().isAfter(Instant.now())) {
+            throw new BadRequestException("This greeting is scheduled to unlock later and cannot be downloaded yet.");
+        }
+        // Touch lazy associations inside transaction
+        g.getOccasion().getName();
+        g.getTheme().getName();
+        if (g.getMusic() != null) {
+            g.getMusic().getTitle();
+        }
+        return g;
+    }
+
+    @Transactional(readOnly = true)
+    public Greeting resolveAccessibleOwnedGreeting(Long greetingId, AuthenticatedUser principal) {
+        Greeting g = greetingRepository.findById(greetingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));
+        assertCanAccessOwnedGreeting(g, principal, "download");
+        if (g.isBlocked()) {
+            throw new BadRequestException("This greeting has been blocked by an administrator and cannot be downloaded.");
+        }
+        g.getOccasion().getName();
+        g.getTheme().getName();
+        if (g.getMusic() != null) {
+            g.getMusic().getTitle();
+        }
+        return g;
+    }
+
+    @Transactional
     public void revokeLink(Long greetingId, AuthenticatedUser principal) {
         Greeting g = greetingRepository.findById(greetingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));
@@ -476,7 +526,7 @@ public class GreetingService {
         );
     }
 
-    private String resolveEffectiveMusicTitle(Greeting g) {
+    public String resolveEffectiveMusicTitle(Greeting g) {
         if (g.getCustomMusicUrl() != null && !g.getCustomMusicUrl().isBlank()) {
             return (g.getCustomMusicTitle() != null && !g.getCustomMusicTitle().isBlank())
                     ? g.getCustomMusicTitle()
@@ -485,14 +535,14 @@ public class GreetingService {
         return g.getMusic() != null ? g.getMusic().getTitle() : null;
     }
 
-    private String resolveEffectiveMusicAudioUrl(Greeting g) {
+    public String resolveEffectiveMusicAudioUrl(Greeting g) {
         if (g.getCustomMusicUrl() != null && !g.getCustomMusicUrl().isBlank()) {
             return g.getCustomMusicUrl();
         }
         return g.getMusic() != null ? g.getMusic().getAudioUrl() : null;
     }
 
-    private String resolveEffectiveThemeConfig(Greeting g) {
+    public String resolveEffectiveThemeConfig(Greeting g) {
         if (g.getCustomThemeConfigJson() != null && !g.getCustomThemeConfigJson().isBlank()) {
             return g.getCustomThemeConfigJson();
         }

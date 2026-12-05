@@ -174,7 +174,7 @@ export default function WatchGreetingPage() {
       style={{ background: cfg.bgGradient || cfg.bg }}
     >
       <div className="flex-1 w-full">
-        <GreetingExperiencePlayer greeting={data} fullScreen />
+        <GreetingExperiencePlayer greeting={data} fullScreen unlockedPassword={password} />
       </div>
       <div className="relative z-20 py-4 px-4 text-center">
         <Link

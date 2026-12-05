@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { Copy, Check, ExternalLink, Share2, X, Mail, Download, Send, Sparkles } from 'lucide-react';
+import DownloadKeepsakeModal from './DownloadKeepsakeModal';
 
 export default function ShareModal({ greeting, onClose }) {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
 
   const slug = greeting?.sharedLink?.slug;
   const shareUrl = slug ? `${window.location.origin}/g/${slug}` : window.location.origin;
@@ -189,9 +191,24 @@ export default function ShareModal({ greeting, onClose }) {
                 <Share2 className="h-3.5 w-3.5" /> Share via Device Apps
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setDownloadOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-400/20"
+            >
+              <Download className="h-3.5 w-3.5" /> Download Offline Keepsake (.html / .mp4 / .pdf / .png)
+            </button>
           </div>
         </div>
       </div>
+
+      <DownloadKeepsakeModal
+        open={downloadOpen}
+        onClose={() => setDownloadOpen(false)}
+        greeting={greeting}
+        preferOwnerEndpoint
+      />
     </div>
   );
 }
