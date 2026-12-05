@@ -41,6 +41,8 @@ export default function AudioPlayer({
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [synthMode, setSynthMode] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [audioLoadError, setAudioLoadError] = useState(false);
 
   const resolvedSrc = resolveMediaUrl(src);
   const parsedStart = Math.max(0, Number(startSec) || 0);
@@ -119,8 +121,40 @@ export default function AudioPlayer({
     }
   };
 
+  const audioErrorRef = useRef(false);
+
+  const attachUnlockListeners = () => {
+    clearUnlockListeners();
+    const events = ['pointerdown', 'click', 'touchstart', 'touchend', 'keydown'];
+    const handleFirstGesture = () => {
+      clearUnlockListeners();
+      setAutoplayBlocked(false);
+      const currentEl = audioRef.current;
+      if (userPausedRef.current) return;
+      if (!currentEl || audioErrorRef.current || currentEl.error) {
+        startSynth();
+        return;
+      }
+      seekIntoWindowIfNeeded(currentEl, false);
+      currentEl
+        .play()
+        .then(() => {
+          setPlaying(true);
+          setAutoplayBlocked(false);
+        })
+        .catch(() => startSynth());
+    };
+    events.forEach((evt) => window.addEventListener(evt, handleFirstGesture, { capture: true, passive: true }));
+    unlockCleanupRef.current = () => {
+      events.forEach((evt) => window.removeEventListener(evt, handleFirstGesture, { capture: true }));
+    };
+  };
+
   useEffect(() => {
     userPausedRef.current = false;
+    audioErrorRef.current = false;
+    setAutoplayBlocked(false);
+    setAudioLoadError(false);
   }, [resolvedSrc]);
 
   useEffect(() => {
@@ -130,35 +164,18 @@ export default function AudioPlayer({
     stopSynth();
     clearUnlockListeners();
 
-    const attachUnlockListeners = () => {
-      clearUnlockListeners();
-      const events = ['pointerdown', 'touchstart', 'keydown'];
-      const handleFirstGesture = () => {
-        clearUnlockListeners();
-        const currentEl = audioRef.current;
-        if (!currentEl || userPausedRef.current) return;
-        seekIntoWindowIfNeeded(currentEl, false);
-        currentEl
-          .play()
-          .then(() => setPlaying(true))
-          .catch(() => {});
-      };
-      events.forEach((evt) => window.addEventListener(evt, handleFirstGesture, { capture: true, passive: true }));
-      unlockCleanupRef.current = () => {
-        events.forEach((evt) => window.removeEventListener(evt, handleFirstGesture, { capture: true }));
-      };
-    };
-
     if (autoPlay && !userPausedRef.current) {
       seekIntoWindowIfNeeded(el, true);
       el.play()
         .then(() => {
           setPlaying(true);
+          setAutoplayBlocked(false);
           clearUnlockListeners();
         })
         .catch(() => {
           setPlaying(false);
           if (!userPausedRef.current) {
+            setAutoplayBlocked(true);
             attachUnlockListeners();
           }
         });
@@ -211,6 +228,7 @@ export default function AudioPlayer({
 
   const togglePlay = () => {
     clearUnlockListeners();
+    setAutoplayBlocked(false);
     if (synthMode) {
       if (playing) {
         userPausedRef.current = true;
@@ -225,7 +243,7 @@ export default function AudioPlayer({
     }
 
     const el = audioRef.current;
-    if (!el || !resolvedSrc) {
+    if (!el || !resolvedSrc || audioLoadError) {
       if (playing) {
         userPausedRef.current = true;
         stopSynth();
@@ -244,7 +262,10 @@ export default function AudioPlayer({
       userPausedRef.current = false;
       seekIntoWindowIfNeeded(el, false);
       el.play()
-        .then(() => setPlaying(true))
+        .then(() => {
+          setPlaying(true);
+          setAutoplayBlocked(false);
+        })
         .catch(() => startSynth());
     }
   };
@@ -258,46 +279,66 @@ export default function AudioPlayer({
   };
 
   return (
-    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/55 backdrop-blur-xl px-3 py-1.5 text-xs text-white shadow-lg">
-      {resolvedSrc && (
-        <audio
-          ref={audioRef}
-          src={resolvedSrc}
-          preload="auto"
-          onPlay={() => {
-            setPlaying(true);
-            clearUnlockListeners();
-          }}
-          onPause={() => setPlaying(false)}
-          onLoadedMetadata={handleLoadedMetadata}
-          onTimeUpdate={handleTimeUpdate}
-          onEnded={handleEnded}
-        />
+    <div className="inline-flex max-w-full flex-wrap items-center justify-end gap-2">
+      {autoplayBlocked && !playing && autoPlay && (
+        <button
+          type="button"
+          onClick={togglePlay}
+          className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/20 px-3 py-1 text-[11px] font-semibold text-amber-200 backdrop-blur-md shadow animate-pulse hover:bg-amber-400/30 transition"
+        >
+          <Volume2 className="h-3.5 w-3.5 text-amber-300" /> Tap anywhere for music
+        </button>
       )}
-      <button
-        type="button"
-        onClick={togglePlay}
-        className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400 text-slate-950 hover:scale-105 transition"
-        aria-label={playing ? 'Pause music' : 'Play music'}
-      >
-        {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 ml-0.5" />}
-      </button>
-      <div className="flex items-center gap-1.5 max-w-[130px] sm:max-w-[185px] truncate">
-        {synthMode ? (
-          <Waves className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-        ) : (
-          <Music className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+      <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/55 backdrop-blur-xl px-3 py-1.5 text-xs text-white shadow-lg">
+        {resolvedSrc && (
+          <audio
+            ref={audioRef}
+            src={resolvedSrc}
+            preload="auto"
+            onPlay={() => {
+              setPlaying(true);
+              setAutoplayBlocked(false);
+              clearUnlockListeners();
+            }}
+            onPause={() => setPlaying(false)}
+            onError={() => {
+              audioErrorRef.current = true;
+              setAudioLoadError(true);
+              if (autoPlay && !userPausedRef.current) {
+                setAutoplayBlocked(true);
+                attachUnlockListeners();
+              }
+            }}
+            onLoadedMetadata={handleLoadedMetadata}
+            onTimeUpdate={handleTimeUpdate}
+            onEnded={handleEnded}
+          />
         )}
-        <span className="truncate font-medium">{synthMode ? 'Ambient Chimes' : title}</span>
-        {!synthMode && parsedClipDur > 0 && (
-          <span className="shrink-0 rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-            {Math.round(parsedClipDur)}s
-          </span>
-        )}
+        <button
+          type="button"
+          onClick={togglePlay}
+          className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400 text-slate-950 hover:scale-105 transition"
+          aria-label={playing ? 'Pause music' : 'Play music'}
+        >
+          {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 ml-0.5" />}
+        </button>
+        <div className="flex items-center gap-1.5 max-w-[130px] sm:max-w-[185px] truncate">
+          {synthMode ? (
+            <Waves className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+          ) : (
+            <Music className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+          )}
+          <span className="truncate font-medium">{synthMode ? 'Ambient Chimes' : title}</span>
+          {!synthMode && parsedClipDur > 0 && (
+            <span className="shrink-0 rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+              {Math.round(parsedClipDur)}s
+            </span>
+          )}
+        </div>
+        <button type="button" onClick={toggleMute} className="text-slate-300 hover:text-white" aria-label="Mute toggle">
+          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+        </button>
       </div>
-      <button type="button" onClick={toggleMute} className="text-slate-300 hover:text-white" aria-label="Mute toggle">
-        {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-      </button>
     </div>
   );
 }

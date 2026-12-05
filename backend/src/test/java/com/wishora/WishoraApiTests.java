@@ -182,6 +182,19 @@ class WishoraApiTests {
     }
 
     @Test
+    void builtInMusicTracksServeSelfHostedAudio() throws Exception {
+        MvcResult musicRes = mockMvc.perform(get("/api/music"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].audioUrl", containsString("/api/music/tracks/")))
+                .andReturn();
+        String firstAudioUrl = objectMapper.readTree(musicRes.getResponse().getContentAsString()).get(0).get("audioUrl").asText();
+        MvcResult streamRes = mockMvc.perform(get(firstAudioUrl))
+                .andExpect(status().isOk())
+                .andReturn();
+        org.junit.jupiter.api.Assertions.assertTrue(streamRes.getResponse().getContentAsByteArray().length > 10000);
+    }
+
+    @Test
     void loginAndSmartCelebrationRemindersWork() throws Exception {
         MvcResult login = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

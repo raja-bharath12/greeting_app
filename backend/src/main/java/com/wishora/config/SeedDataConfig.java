@@ -74,8 +74,16 @@ public class SeedDataConfig {
                     track("Monsoon Rain Acoustic", "Chai Strings", "Nostalgic", "miss-you", 52, "https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3", false)
             );
             for (MusicTrack m : desiredTracks) {
-                if (musicRepo.findByTitleIgnoreCase(m.getTitle()).isEmpty()) {
-                    musicRepo.save(m);
+                MusicTrack existing = musicRepo.findByTitleIgnoreCase(m.getTitle()).orElse(null);
+                if (existing == null) {
+                    MusicTrack saved = musicRepo.save(m);
+                    saved.setAudioUrl("/api/music/tracks/" + saved.getId() + "/audio");
+                    musicRepo.save(saved);
+                } else if (existing.getAudioUrl() == null
+                        || existing.getAudioUrl().isBlank()
+                        || existing.getAudioUrl().contains("cdn.pixabay.com")) {
+                    existing.setAudioUrl("/api/music/tracks/" + existing.getId() + "/audio");
+                    musicRepo.save(existing);
                 }
             }
 

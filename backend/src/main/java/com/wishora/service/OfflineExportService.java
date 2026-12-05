@@ -43,6 +43,7 @@ public class OfflineExportService {
     private final GreetingRepository greetingRepository;
     private final GreetingMediaRepository mediaRepository;
     private final StorageService storageService;
+    private final BuiltInMusicAudioService builtInMusicAudioService;
     private final ObjectMapper objectMapper;
     private final PlatformTransactionManager transactionManager;
 
@@ -51,6 +52,7 @@ public class OfflineExportService {
             GreetingRepository greetingRepository,
             GreetingMediaRepository mediaRepository,
             StorageService storageService,
+            BuiltInMusicAudioService builtInMusicAudioService,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager
     ) {
@@ -58,6 +60,7 @@ public class OfflineExportService {
         this.greetingRepository = greetingRepository;
         this.mediaRepository = mediaRepository;
         this.storageService = storageService;
+        this.builtInMusicAudioService = builtInMusicAudioService;
         this.objectMapper = objectMapper;
         this.transactionManager = transactionManager;
     }
@@ -899,9 +902,28 @@ public class OfflineExportService {
         return null;
     }
 
+    private Optional<LoadedAsset> loadAudioAssetBytes(String url) {
+        if (url == null || url.isBlank()) return Optional.empty();
+        String trimmed = url.trim();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^(?:https?://[^/]+)?/api/music/tracks/(\\d+)/audio(?:\\?.*)?$")
+                .matcher(trimmed);
+        if (m.matches()) {
+            try {
+                Long trackId = Long.parseLong(m.group(1));
+                Optional<LoadedAsset> builtIn = builtInMusicAudioService.loadTrackAudioBytes(trackId, MAX_AUDIO_ASSET_BYTES);
+                if (builtIn.isPresent()) {
+                    return builtIn;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return storageService.loadAssetBytes(trimmed, MAX_AUDIO_ASSET_BYTES);
+    }
+
     private String resolveAudioAsDataUri(String url) {
         if (url == null || url.isBlank()) return null;
-        return storageService.loadAssetBytes(url, MAX_AUDIO_ASSET_BYTES)
+        return loadAudioAssetBytes(url)
                 .map(a -> "data:" + a.contentType() + ";base64," + Base64.getEncoder().encodeToString(a.bytes()))
                 .orElse(null);
     }
@@ -915,7 +937,7 @@ public class OfflineExportService {
         if (chosen == null || chosen.isBlank()) {
             return null;
         }
-        Optional<LoadedAsset> assetOpt = storageService.loadAssetBytes(chosen, MAX_AUDIO_ASSET_BYTES);
+        Optional<LoadedAsset> assetOpt = loadAudioAssetBytes(chosen);
         if (assetOpt.isEmpty()) return null;
         LoadedAsset asset = assetOpt.get();
         String ext = switch (asset.contentType()) {
