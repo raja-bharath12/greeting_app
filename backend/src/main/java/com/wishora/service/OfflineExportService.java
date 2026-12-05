@@ -4,11 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wishora.entity.Greeting;
 import com.wishora.entity.GreetingMedia;
+import com.wishora.exception.ResourceNotFoundException;
 import com.wishora.repository.GreetingMediaRepository;
+import com.wishora.repository.GreetingRepository;
 import com.wishora.service.StorageService.LoadedAsset;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -36,20 +40,46 @@ public class OfflineExportService {
     private static final int MAX_AUDIO_ASSET_BYTES = 12 * 1024 * 1024;
 
     private final GreetingService greetingService;
+    private final GreetingRepository greetingRepository;
     private final GreetingMediaRepository mediaRepository;
     private final StorageService storageService;
     private final ObjectMapper objectMapper;
+    private final PlatformTransactionManager transactionManager;
 
     public OfflineExportService(
             GreetingService greetingService,
+            GreetingRepository greetingRepository,
             GreetingMediaRepository mediaRepository,
             StorageService storageService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            PlatformTransactionManager transactionManager
     ) {
         this.greetingService = greetingService;
+        this.greetingRepository = greetingRepository;
         this.mediaRepository = mediaRepository;
         this.storageService = storageService;
         this.objectMapper = objectMapper;
+        this.transactionManager = transactionManager;
+    }
+
+    public byte[] exportVideoMp4ByGreetingId(Long greetingId) throws IOException {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setReadOnly(true);
+        Greeting g = tx.execute(status -> {
+            Greeting found = greetingRepository.findById(greetingId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));
+            if (found.getOccasion() != null) found.getOccasion().getName();
+            if (found.getTheme() != null) {
+                found.getTheme().getName();
+                found.getTheme().getConfigJson();
+            }
+            if (found.getMusic() != null) {
+                found.getMusic().getTitle();
+                found.getMusic().getAudioUrl();
+            }
+            return found;
+        });
+        return exportVideoMp4(g);
     }
 
     public boolean isFfmpegAvailable() {

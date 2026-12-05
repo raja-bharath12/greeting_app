@@ -203,8 +203,18 @@ public class StorageService {
         return deleted;
     }
 
+    public Path resolvePersistedVideosDir() {
+        return localRoot.resolve("videos").normalize();
+    }
+
     private void deleteVideoFile(String filename) {
         try {
+            Path persistedRoot = resolvePersistedVideosDir();
+            Path persistedTarget = persistedRoot.resolve(filename).normalize();
+            if (persistedTarget.startsWith(persistedRoot)) {
+                Files.deleteIfExists(persistedTarget);
+            }
+
             String videoDir = properties.video() != null && properties.video().outputDir() != null
                     ? properties.video().outputDir() : "../video-engine/output";
             Path videoRoot = Paths.get(videoDir).toAbsolutePath().normalize();

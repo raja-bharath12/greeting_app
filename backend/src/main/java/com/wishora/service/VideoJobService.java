@@ -39,6 +39,8 @@ public class VideoJobService {
     private final GreetingRepository greetingRepository;
     private final GreetingMediaRepository mediaRepository;
     private final AiVideoProviderService aiVideoProviderService;
+    private final StorageService storageService;
+    private final ObjectProvider<OfflineExportService> offlineExportServiceProvider;
     private final ObjectProvider<StringRedisTemplate> redisTemplateProvider;
     private final WishoraProperties properties;
     private final ObjectMapper objectMapper;
@@ -49,6 +51,8 @@ public class VideoJobService {
             GreetingRepository greetingRepository,
             GreetingMediaRepository mediaRepository,
             AiVideoProviderService aiVideoProviderService,
+            StorageService storageService,
+            ObjectProvider<OfflineExportService> offlineExportServiceProvider,
             ObjectProvider<StringRedisTemplate> redisTemplateProvider,
             WishoraProperties properties,
             ObjectMapper objectMapper
@@ -58,6 +62,8 @@ public class VideoJobService {
         this.greetingRepository = greetingRepository;
         this.mediaRepository = mediaRepository;
         this.aiVideoProviderService = aiVideoProviderService;
+        this.storageService = storageService;
+        this.offlineExportServiceProvider = offlineExportServiceProvider;
         this.redisTemplateProvider = redisTemplateProvider;
         this.properties = properties;
         this.objectMapper = objectMapper;
@@ -144,9 +150,7 @@ public class VideoJobService {
             if (job == null) return;
             Greeting greeting = job.getGreeting();
 
-            String outputDir = properties.video() != null && properties.video().outputDir() != null
-                    ? properties.video().outputDir() : "../video-engine/output";
-            Path outPath = Paths.get(outputDir).toAbsolutePath().normalize();
+            Path outPath = storageService.resolvePersistedVideosDir();
             Files.createDirectories(outPath);
 
             String filename = "wishora-" + greeting.getId() + "-" + jobUuid.substring(0, 8) + ".mp4";
@@ -167,6 +171,21 @@ public class VideoJobService {
     }
 
     private boolean tryLocalFfmpegRender(Path targetFile, Greeting greeting) {
+        OfflineExportService exportService = offlineExportServiceProvider.getIfAvailable();
+        if (exportService != null) {
+            try {
+                byte[] mp4 = exportService.exportVideoMp4ByGreetingId(greeting.getId());
+                if (mp4 != null && mp4.length > 0) {
+                    Files.createDirectories(targetFile.getParent());
+                    Files.write(targetFile, mp4);
+                    return true;
+                }
+            } catch (OfflineExportService.FfmpegUnavailableException unavailable) {
+                return false;
+            } catch (Exception ex) {
+                log.warn("Rich MP4 render failed for greeting {}: {}", greeting.getId(), ex.getMessage());
+            }
+        }
         try {
             int width = "9:16".equals(greeting.getVideoAspectRatio()) ? 720 : 1280;
             int height = "9:16".equals(greeting.getVideoAspectRatio()) ? 1280 : 720;

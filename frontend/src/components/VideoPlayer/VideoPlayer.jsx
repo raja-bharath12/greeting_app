@@ -20,7 +20,7 @@ export default function VideoPlayer({ videoUrl, aspectRatio = '16:9', title = 'C
   return (
     <div className="space-y-3">
       <div className={`overflow-hidden rounded-2xl border border-white/15 bg-black ${aspectRatio === '9:16' ? 'mx-auto max-w-xs aspect-[9/16]' : 'aspect-video w-full'}`}>
-        <video src={videoUrl} controls playsInline className="h-full w-full object-contain" />
+        <video src={videoUrl} controls playsInline preload="metadata" className="h-full w-full object-contain" />
       </div>
       <div className="flex justify-end">
         <a

@@ -50,6 +50,7 @@ public class SecurityConfig {
                     "/api/media/**",
                     "/api/videos/**",
                     "/uploads/**",
+                    "/videos/**",
                     "/h2-console/**",
                     "/swagger-ui/**",
                     "/v3/api-docs/**"
