@@ -417,7 +417,7 @@ public class GreetingService {
                 null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                 null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
                 null, null, List.of(), null, null, List.of(),
-                null, null, null, null
+                null, null, null, null, g.getVoiceNarrationEnabled()
         );
     }
 
@@ -449,7 +449,7 @@ public class GreetingService {
                         null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                         null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
                         null, null, List.of(), null, null, List.of(),
-                        null, null, null, null
+                        null, null, null, null, g.getVoiceNarrationEnabled()
                 );
             }
         }
@@ -463,7 +463,7 @@ public class GreetingService {
                     null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                     null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
                     null, null, List.of(), null, null, List.of(),
-                    null, null, null, null
+                    null, null, null, null, g.getVoiceNarrationEnabled()
             );
         }
 
@@ -522,7 +522,8 @@ public class GreetingService {
                 g.getCustomMusicUrl(),
                 g.getCustomMusicTitle(),
                 g.getMusicStartSec(),
-                g.getMusicDurationSec()
+                g.getMusicDurationSec(),
+                g.getVoiceNarrationEnabled()
         );
     }
 

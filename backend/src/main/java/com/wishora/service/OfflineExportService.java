@@ -124,6 +124,7 @@ public class OfflineExportService {
         payload.put("musicDataUri", musicDataUri != null ? musicDataUri : "");
         payload.put("musicStartSec", g.getMusicStartSec() != null ? g.getMusicStartSec() : 0.0);
         payload.put("musicDurationSec", g.getMusicDurationSec() != null ? g.getMusicDurationSec() : 0.0);
+        payload.put("voiceNarrationEnabled", Boolean.TRUE.equals(g.getVoiceNarrationEnabled()));
         payload.put("voiceDataUri", voiceDataUri != null ? voiceDataUri : "");
         payload.put("bg", palette.bgHex);
         payload.put("bgGradient", palette.bgGradient);
@@ -1299,7 +1300,7 @@ public class OfflineExportService {
                       <div style="display:flex;gap:8px;flex-wrap:wrap;" id="controls">
                         <button class="btn" id="burst-btn" type="button">✨ Celebrate</button>
                         <button class="btn hidden" id="music-btn" type="button">🎵 Play Music</button>
-                        <button class="btn" id="voice-btn" type="button">🔊 Play Voice</button>
+                        <button class="btn hidden" id="voice-btn" type="button">🔊 Play Voice</button>
                       </div>
                     </div>
 
@@ -1482,14 +1483,26 @@ public class OfflineExportService {
                       var musicAudio = null;
                       var musicBtn = document.getElementById('music-btn');
                       var musicPlaying = false;
+                      var musicUserPaused = false;
                       if (data.musicDataUri) {
                         musicBtn.classList.remove('hidden');
                         musicAudio = new Audio(data.musicDataUri);
                         musicAudio.loop = true;
+                        musicAudio.preload = 'auto';
                         var startAt = Number(data.musicStartSec || 0);
                         var clipDur = Number(data.musicDurationSec || 0);
+                        var removeMusicUnlock = function () {};
                         musicAudio.addEventListener('loadedmetadata', function () {
                           if (startAt > 0 && startAt < musicAudio.duration) musicAudio.currentTime = startAt;
+                        });
+                        musicAudio.addEventListener('play', function () {
+                          musicPlaying = true;
+                          musicBtn.textContent = '⏸ Pause Music';
+                          removeMusicUnlock();
+                        });
+                        musicAudio.addEventListener('pause', function () {
+                          musicPlaying = false;
+                          musicBtn.textContent = '🎵 Play Music';
                         });
                         if (clipDur > 0) {
                           musicAudio.addEventListener('timeupdate', function () {
@@ -1498,44 +1511,73 @@ public class OfflineExportService {
                             }
                           });
                         }
-                        musicBtn.onclick = function () {
-                          if (musicPlaying) {
-                            musicAudio.pause();
-                            musicPlaying = false;
-                            musicBtn.textContent = '🎵 Play Music';
-                          } else {
-                            musicAudio.play().catch(function () {});
-                            musicPlaying = true;
-                            musicBtn.textContent = '⏸ Pause Music';
+                        var tryStartOfflineMusic = function () {
+                          if (!musicAudio || musicPlaying || musicUserPaused) return;
+                          if (startAt > 0 && musicAudio.duration && musicAudio.currentTime < startAt) {
+                            try { musicAudio.currentTime = startAt; } catch (e) {}
+                          }
+                          var p = musicAudio.play();
+                          if (p && typeof p.catch === 'function') {
+                            p.catch(function () {
+                              if (musicUserPaused) return;
+                              var unlock = function () {
+                                removeMusicUnlock();
+                                if (!musicPlaying && !musicUserPaused) {
+                                  musicAudio.play().catch(function () {});
+                                }
+                              };
+                              removeMusicUnlock = function () {
+                                window.removeEventListener('pointerdown', unlock, true);
+                                window.removeEventListener('touchstart', unlock, true);
+                                window.removeEventListener('keydown', unlock, true);
+                              };
+                              window.addEventListener('pointerdown', unlock, { once: true, capture: true });
+                              window.addEventListener('touchstart', unlock, { once: true, capture: true });
+                              window.addEventListener('keydown', unlock, { once: true, capture: true });
+                            });
                           }
                         };
+                        musicBtn.onclick = function () {
+                          removeMusicUnlock();
+                          if (musicPlaying) {
+                            musicUserPaused = true;
+                            musicAudio.pause();
+                          } else {
+                            musicUserPaused = false;
+                            musicAudio.play().catch(function () {});
+                          }
+                        };
+                        tryStartOfflineMusic();
                       }
 
                       var voiceBtn = document.getElementById('voice-btn');
                       var voiceAudio = data.voiceDataUri ? new Audio(data.voiceDataUri) : null;
                       var speaking = false;
-                      voiceBtn.onclick = function () {
-                        if (speaking) {
-                          if (voiceAudio) { voiceAudio.pause(); voiceAudio.currentTime = 0; }
-                          if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-                          speaking = false;
-                          voiceBtn.textContent = '🔊 Play Voice';
-                          return;
-                        }
-                        if (voiceAudio) {
-                          speaking = true;
-                          voiceBtn.textContent = '⏹ Stop Voice';
-                          voiceAudio.onended = function () { speaking = false; voiceBtn.textContent = '🔊 Play Voice'; };
-                          voiceAudio.play().catch(function () { speaking = false; voiceBtn.textContent = '🔊 Play Voice'; });
-                        } else if ('speechSynthesis' in window && data.message) {
-                          var u = new SpeechSynthesisUtterance(data.message);
-                          speaking = true;
-                          voiceBtn.textContent = '⏹ Stop Voice';
-                          u.onend = u.onerror = function () { speaking = false; voiceBtn.textContent = '🔊 Play Voice'; };
-                          window.speechSynthesis.cancel();
-                          window.speechSynthesis.speak(u);
-                        }
-                      };
+                      if (data.voiceNarrationEnabled) {
+                        voiceBtn.classList.remove('hidden');
+                        voiceBtn.onclick = function () {
+                          if (speaking) {
+                            if (voiceAudio) { voiceAudio.pause(); voiceAudio.currentTime = 0; }
+                            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                            speaking = false;
+                            voiceBtn.textContent = '🔊 Play Voice';
+                            return;
+                          }
+                          if (voiceAudio) {
+                            speaking = true;
+                            voiceBtn.textContent = '⏹ Stop Voice';
+                            voiceAudio.onended = function () { speaking = false; voiceBtn.textContent = '🔊 Play Voice'; };
+                            voiceAudio.play().catch(function () { speaking = false; voiceBtn.textContent = '🔊 Play Voice'; });
+                          } else if ('speechSynthesis' in window && data.message) {
+                            var u = new SpeechSynthesisUtterance(data.message);
+                            speaking = true;
+                            voiceBtn.textContent = '⏹ Stop Voice';
+                            u.onend = u.onerror = function () { speaking = false; voiceBtn.textContent = '🔊 Play Voice'; };
+                            window.speechSynthesis.cancel();
+                            window.speechSynthesis.speak(u);
+                          }
+                        };
+                      }
 
                       function playOfflineChime() {
                         try {
@@ -1601,11 +1643,8 @@ public class OfflineExportService {
                         document.getElementById('main-stage').classList.remove('hidden');
                         playOfflineChime();
                         launchBurst();
-                        if (musicAudio && !musicPlaying) {
-                          musicAudio.play().then(function () {
-                            musicPlaying = true;
-                            musicBtn.textContent = '⏸ Pause Music';
-                          }).catch(function () {});
+                        if (typeof tryStartOfflineMusic === 'function') {
+                          tryStartOfflineMusic();
                         }
                       }
 

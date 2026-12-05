@@ -36,6 +36,8 @@ export default function AudioPlayer({
   const synthTimerRef = useRef(null);
   const mutedRef = useRef(false);
   const boundsRef = useRef({ start: 0, clipDur: 0 });
+  const userPausedRef = useRef(false);
+  const unlockCleanupRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [synthMode, setSynthMode] = useState(false);
@@ -110,18 +112,62 @@ export default function AudioPlayer({
     }
   };
 
+  const clearUnlockListeners = () => {
+    if (unlockCleanupRef.current) {
+      unlockCleanupRef.current();
+      unlockCleanupRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    userPausedRef.current = false;
+  }, [resolvedSrc]);
+
   useEffect(() => {
     const el = audioRef.current;
     if (!el || !resolvedSrc) return;
     setSynthMode(false);
     stopSynth();
-    if (autoPlay) {
+    clearUnlockListeners();
+
+    const attachUnlockListeners = () => {
+      clearUnlockListeners();
+      const events = ['pointerdown', 'touchstart', 'keydown'];
+      const handleFirstGesture = () => {
+        clearUnlockListeners();
+        const currentEl = audioRef.current;
+        if (!currentEl || userPausedRef.current) return;
+        seekIntoWindowIfNeeded(currentEl, false);
+        currentEl
+          .play()
+          .then(() => setPlaying(true))
+          .catch(() => {});
+      };
+      events.forEach((evt) => window.addEventListener(evt, handleFirstGesture, { capture: true, passive: true }));
+      unlockCleanupRef.current = () => {
+        events.forEach((evt) => window.removeEventListener(evt, handleFirstGesture, { capture: true }));
+      };
+    };
+
+    if (autoPlay && !userPausedRef.current) {
       seekIntoWindowIfNeeded(el, true);
       el.play()
-        .then(() => setPlaying(true))
-        .catch(() => setPlaying(false));
+        .then(() => {
+          setPlaying(true);
+          clearUnlockListeners();
+        })
+        .catch(() => {
+          setPlaying(false);
+          if (!userPausedRef.current) {
+            attachUnlockListeners();
+          }
+        });
     }
-    return () => stopSynth();
+
+    return () => {
+      clearUnlockListeners();
+      stopSynth();
+    };
   }, [resolvedSrc, autoPlay]);
 
   useEffect(() => {
@@ -164,12 +210,15 @@ export default function AudioPlayer({
   };
 
   const togglePlay = () => {
+    clearUnlockListeners();
     if (synthMode) {
       if (playing) {
+        userPausedRef.current = true;
         stopSynth();
         setPlaying(false);
         setSynthMode(false);
       } else {
+        userPausedRef.current = false;
         startSynth();
       }
       return;
@@ -178,17 +227,21 @@ export default function AudioPlayer({
     const el = audioRef.current;
     if (!el || !resolvedSrc) {
       if (playing) {
+        userPausedRef.current = true;
         stopSynth();
         setPlaying(false);
       } else {
+        userPausedRef.current = false;
         startSynth();
       }
       return;
     }
     if (playing) {
+      userPausedRef.current = true;
       el.pause();
       setPlaying(false);
     } else {
+      userPausedRef.current = false;
       seekIntoWindowIfNeeded(el, false);
       el.play()
         .then(() => setPlaying(true))
@@ -210,7 +263,12 @@ export default function AudioPlayer({
         <audio
           ref={audioRef}
           src={resolvedSrc}
-          preload="metadata"
+          preload="auto"
+          onPlay={() => {
+            setPlaying(true);
+            clearUnlockListeners();
+          }}
+          onPause={() => setPlaying(false)}
           onLoadedMetadata={handleLoadedMetadata}
           onTimeUpdate={handleTimeUpdate}
           onEnded={handleEnded}

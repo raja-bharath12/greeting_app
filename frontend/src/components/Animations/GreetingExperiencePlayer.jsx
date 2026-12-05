@@ -493,7 +493,7 @@ export default function GreetingExperiencePlayer({
               title={greeting.customMusicTitle || greeting.musicTitle || 'Celebration Score'}
               startSec={greeting.musicStartSec ?? 0}
               clipDurationSec={greeting.musicDurationSec ?? 0}
-              autoPlay={revealed}
+              autoPlay={fullScreen || (revealed && !compact)}
               occasionSlug={greeting.occasionSlug}
             />
           )}
@@ -696,7 +696,7 @@ export default function GreetingExperiencePlayer({
                 {(!isStorybook || storyTab === 'letter') && (
                   <div className={`p-6 sm:p-8 ${cardClasses}`} style={cardDynamicStyle}>
                     {/* Synced Word-by-Word Karaoke Highlighting when narrating */}
-                    {karaokePlaying ? (
+                    {karaokePlaying && Boolean(greeting.voiceNarrationEnabled) ? (
                       <p className="text-base sm:text-xl leading-relaxed font-sans">
                         {messageWords.map((word, idx) => {
                           const isCurrent = idx === activeWordIdx;
@@ -729,45 +729,49 @@ export default function GreetingExperiencePlayer({
                       </p>
                     )}
 
-                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={speakMessage}
-                        className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-slate-950 shadow-md transition hover:scale-105"
-                        style={{ background: cfg.accent }}
-                      >
-                        {karaokePlaying ? (
-                          <>
-                            <Square className="h-3.5 w-3.5" /> Stop Karaoke Narration
-                          </>
-                        ) : (
-                          <>
-                            <Volume2 className="h-4 w-4" /> Play Voice Narration (Karaoke)
-                          </>
+                    {(Boolean(greeting.voiceNarrationEnabled) || (photos.length > 0 && photoLayout !== 'carousel-classic')) && (
+                      <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                        {Boolean(greeting.voiceNarrationEnabled) && (
+                          <button
+                            type="button"
+                            onClick={speakMessage}
+                            className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-slate-950 shadow-md transition hover:scale-105"
+                            style={{ background: cfg.accent }}
+                          >
+                            {karaokePlaying ? (
+                              <>
+                                <Square className="h-3.5 w-3.5" /> Stop Karaoke Narration
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="h-4 w-4" /> Play Voice Narration (Karaoke)
+                              </>
+                            )}
+                          </button>
                         )}
-                      </button>
-                      {photos.length > 0 && photoLayout !== 'carousel-classic' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            document.getElementById('wishora-photo-gallery')?.scrollIntoView({
-                              behavior: 'smooth',
-                              block: 'start',
-                            })
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition hover:scale-105"
-                          style={{
-                            borderColor: `${cfg.accent}66`,
-                            background: safePalette.safeSurface,
-                            color: safePalette.primaryText,
-                          }}
-                        >
-                          <Images className="h-3.5 w-3.5" style={{ color: cfg.accent }} />
-                          Scroll to {photos.length} {photos.length === 1 ? 'Photo' : 'Memories'}
-                          <ArrowDown className="h-3.5 w-3.5" style={{ color: cfg.accent }} />
-                        </button>
-                      )}
-                    </div>
+                        {photos.length > 0 && photoLayout !== 'carousel-classic' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              document.getElementById('wishora-photo-gallery')?.scrollIntoView({
+                                behavior: 'smooth',
+                                block: 'start',
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition hover:scale-105"
+                            style={{
+                              borderColor: `${cfg.accent}66`,
+                              background: safePalette.safeSurface,
+                              color: safePalette.primaryText,
+                            }}
+                          >
+                            <Images className="h-3.5 w-3.5" style={{ color: cfg.accent }} />
+                            Scroll to {photos.length} {photos.length === 1 ? 'Photo' : 'Memories'}
+                            <ArrowDown className="h-3.5 w-3.5" style={{ color: cfg.accent }} />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 

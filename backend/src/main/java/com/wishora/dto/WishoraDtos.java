@@ -183,7 +183,8 @@ public class WishoraDtos {
             String videoUrl, List<MediaItemDto> media, Instant scheduledAt,
             String chaptersJson, String stickersJson, List<GreetingReactionDto> reactions,
             String eventConfigJson, String giftConfigJson, List<GreetingRsvpDto> rsvps,
-            String customMusicUrl, String customMusicTitle, Double musicStartSec, Double musicDurationSec
+            String customMusicUrl, String customMusicTitle, Double musicStartSec, Double musicDurationSec,
+            Boolean voiceNarrationEnabled
     ) {}
 
     public record UnlockGreetingRequest(String password) {}

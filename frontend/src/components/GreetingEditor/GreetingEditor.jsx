@@ -83,7 +83,6 @@ function VoicePresetPicker({
               onClick={() =>
                 updateDraft({
                   voiceId: voice.id,
-                  voiceNarrationEnabled: true,
                 })
               }
               className={`flex items-start justify-between gap-2 rounded-xl border p-3 text-left transition ${
@@ -131,7 +130,6 @@ function VoicePresetPicker({
                 updateDraft({
                   language: picked.language,
                   voiceId: picked.id,
-                  voiceNarrationEnabled: true,
                 });
               }}
               className="rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium focus:border-amber-400 focus:outline-none"
@@ -1160,15 +1158,6 @@ export default function GreetingEditor() {
                 </div>
               </div>
 
-              <VoicePresetPicker
-                draft={draft}
-                updateDraft={(patch) => updateDraft(patch, { step: 3 })}
-                previewingVoice={previewingVoice}
-                previewLoading={previewLoading}
-                onTogglePreview={handleToggleVoicePreview}
-                voiceNotice={voiceNotice}
-              />
-
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Emotion Goal
@@ -1673,7 +1662,6 @@ export default function GreetingEditor() {
                   previewLoading={previewLoading}
                   onTogglePreview={handleToggleVoicePreview}
                   voiceNotice={voiceNotice}
-                  compact
                 />
 
                 <div className="flex flex-wrap gap-3">
