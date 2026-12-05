@@ -59,6 +59,8 @@ wishora:
     key-secret: ${RAZORPAY_KEY_SECRET:}
   video:
     output-dir: ${VIDEO_OUTPUT_DIR:../video-engine/output}
+  admin:
+    allowed-email: ${WISHORA_ADMIN_EMAIL:bharathraja171@gmail.com}
 
 ---
 spring:

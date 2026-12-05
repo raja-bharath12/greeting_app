@@ -12,7 +12,8 @@ public record WishoraProperties(
         Firebase firebase,
         Ai ai,
         Razorpay razorpay,
-        Video video
+        Video video,
+        Admin admin
 ) {
     public record Jwt(String secret, long expirationMs) {}
     public record Storage(boolean s3Enabled, String s3Bucket, String awsRegion, String cloudfrontDomain, String localDir) {}
@@ -31,4 +32,5 @@ public record WishoraProperties(
     ) {}
     public record Razorpay(boolean enabled, String keyId, String keySecret) {}
     public record Video(String outputDir) {}
+    public record Admin(String allowedEmail) {}
 }

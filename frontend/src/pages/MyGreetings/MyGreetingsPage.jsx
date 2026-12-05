@@ -234,7 +234,15 @@ export default function MyGreetingsPage() {
                         {unreadForCard} new
                       </span>
                     )}
-                    <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px]">{g.status}</span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        g.blocked
+                          ? 'bg-rose-500/15 text-rose-500 dark:text-rose-300'
+                          : 'bg-white/10'
+                      }`}
+                    >
+                      {g.blocked ? 'BLOCKED' : g.status}
+                    </span>
                   </div>
                 </div>
                 <h3 className="mt-3 font-serif text-xl font-bold">For {g.recipientName}</h3>
@@ -243,6 +251,13 @@ export default function MyGreetingsPage() {
                   {g.customThemeConfigJson && ' • Custom Remix'}
                 </p>
                 <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 line-clamp-2">{g.message}</p>
+
+                {g.blocked && (
+                  <div className="mt-3 rounded-xl border border-rose-500/35 bg-rose-500/10 p-2.5 text-xs text-rose-500 dark:text-rose-300">
+                    <p className="font-semibold">Blocked by Administrator</p>
+                    {g.blockedReason && <p className="mt-0.5 opacity-90">{g.blockedReason}</p>}
+                  </div>
+                )}
 
                 {g.reactions && g.reactions.length > 0 && (
                   <button
@@ -284,7 +299,7 @@ export default function MyGreetingsPage() {
               </div>
 
               <div className="mt-5 space-y-3 border-t border-slate-200 dark:border-white/10 pt-4">
-                {g.sharedLink && (
+                {g.sharedLink && !g.blocked && (
                   <div className="flex items-center justify-between text-xs text-slate-400">
                     <span className="inline-flex items-center gap-1">
                       <Eye className="h-3.5 w-3.5 text-amber-400" /> {g.sharedLink.openCount} opens
@@ -319,14 +334,16 @@ export default function MyGreetingsPage() {
                   >
                     <Bell className="h-3.5 w-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleEdit(g)}
-                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 py-2 text-xs font-semibold hover:bg-white/10"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" /> Edit
-                  </button>
-                  {g.sharedLink && !g.sharedLink.revoked && (
+                  {!g.blocked && (
+                    <button
+                      type="button"
+                      onClick={() => handleEdit(g)}
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 py-2 text-xs font-semibold hover:bg-white/10"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" /> Edit
+                    </button>
+                  )}
+                  {!g.blocked && g.sharedLink && !g.sharedLink.revoked && (
                     <button
                       type="button"
                       onClick={() => handleRevoke(g.id)}
@@ -339,10 +356,11 @@ export default function MyGreetingsPage() {
                   <button
                     type="button"
                     onClick={() => handleDelete(g.id)}
-                    className="rounded-xl border border-rose-500/30 p-2 text-rose-400 hover:bg-rose-500/10"
+                    className={`rounded-xl border border-rose-500/30 p-2 text-rose-400 hover:bg-rose-500/10 ${g.blocked ? 'flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold' : ''}`}
                     title="Delete greeting"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
+                    {g.blocked && <span>Delete Blocked Greeting</span>}
                   </button>
                 </div>
               </div>

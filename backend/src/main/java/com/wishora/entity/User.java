@@ -37,6 +37,18 @@ public class User {
     @Column(name = "reset_token_expires_at")
     private Instant resetTokenExpiresAt;
 
+    @Column(name = "blocked")
+    private Boolean blocked = false;
+
+    @Column(name = "blocked_reason", length = 255)
+    private String blockedReason;
+
+    @Column(name = "blocked_at")
+    private Instant blockedAt;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -68,6 +80,15 @@ public class User {
     public void setResetToken(String resetToken) { this.resetToken = resetToken; }
     public Instant getResetTokenExpiresAt() { return resetTokenExpiresAt; }
     public void setResetTokenExpiresAt(Instant resetTokenExpiresAt) { this.resetTokenExpiresAt = resetTokenExpiresAt; }
+    public boolean isBlocked() { return Boolean.TRUE.equals(blocked); }
+    public Boolean getBlocked() { return Boolean.TRUE.equals(blocked); }
+    public void setBlocked(Boolean blocked) { this.blocked = Boolean.TRUE.equals(blocked); }
+    public String getBlockedReason() { return blockedReason; }
+    public void setBlockedReason(String blockedReason) { this.blockedReason = blockedReason; }
+    public Instant getBlockedAt() { return blockedAt; }
+    public void setBlockedAt(Instant blockedAt) { this.blockedAt = blockedAt; }
+    public Instant getLastLoginAt() { return lastLoginAt; }
+    public void setLastLoginAt(Instant lastLoginAt) { this.lastLoginAt = lastLoginAt; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

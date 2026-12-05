@@ -170,7 +170,8 @@ public class WishoraDtos {
             List<MediaItemDto> media, SharedLinkDto sharedLink, String videoUrl,
             String chaptersJson, String stickersJson, List<GreetingReactionDto> reactions,
             String eventConfigJson, String giftConfigJson, List<GreetingRsvpDto> rsvps,
-            String customMusicUrl, String customMusicTitle, Double musicStartSec, Double musicDurationSec
+            String customMusicUrl, String customMusicTitle, Double musicStartSec, Double musicDurationSec,
+            Boolean blocked, String blockedReason, Instant blockedAt
     ) {}
 
     public record PublicGreetingResponse(
@@ -260,7 +261,29 @@ public class WishoraDtos {
 
     public record AdminOverviewDto(
             long totalUsers, long totalGreetings, long totalThemes, long totalOccasions,
-            long totalJobs, long totalPayments, Map<String, Object> integrationModes
+            long totalJobs, long totalPayments, Map<String, Object> integrationModes,
+            long activeGreetings, long blockedGreetings, long blockedUsers, long totalOpens
+    ) {}
+
+    public record BlockActionRequest(String reason) {}
+
+    public record AdminUserDto(
+            Long id, String name, String email, String role, String avatarUrl, String subscriptionPlan,
+            boolean blocked, String blockedReason, Instant blockedAt,
+            Instant createdAt, Instant lastLoginAt,
+            long totalGreetings, long activeGreetings, long blockedGreetings
+    ) {}
+
+    public record AdminGreetingDto(
+            Long id, String publicId,
+            Long ownerId, String ownerName, String ownerEmail, boolean ownerBlocked, boolean isGuest,
+            String recipientName, String senderName, String occasionName, String themeName,
+            String experienceType, String language, String status, String lifecycleState,
+            boolean active, boolean blocked, String blockedReason, Instant blockedAt, String blockedBy,
+            String message, String secretMessage, int mediaCount, List<MediaItemDto> media,
+            String slug, String shareUrl, boolean passwordProtected, boolean linkRevoked,
+            long openCount, long reactionCount, long rsvpCount,
+            Instant scheduledAt, Instant expiresAt, Instant createdAt, Instant updatedAt
     ) {}
 
     public record NotificationItemDto(

@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class FirebaseTokenVerifier {
 
-    public record VerifiedFirebaseUser(String uid, String email, String name, String picture) {}
+    public record VerifiedFirebaseUser(String uid, String email, boolean emailVerified, String name, String picture) {}
 
     private static final Logger log = LoggerFactory.getLogger(FirebaseTokenVerifier.class);
     private static final String FIREBASE_CERTS_URL =
@@ -93,6 +93,7 @@ public class FirebaseTokenVerifier {
                 return Optional.of(new VerifiedFirebaseUser(
                         token.getUid(),
                         token.getEmail(),
+                        Boolean.TRUE.equals(token.isEmailVerified()),
                         token.getName(),
                         token.getPicture()
                 ));
@@ -136,9 +137,10 @@ public class FirebaseTokenVerifier {
             if (uid == null || uid.isBlank() || email == null || email.isBlank()) {
                 return Optional.empty();
             }
+            boolean emailVerified = Boolean.TRUE.equals(claims.get("email_verified", Boolean.class));
             String name = claims.get("name", String.class);
             String picture = claims.get("picture", String.class);
-            return Optional.of(new VerifiedFirebaseUser(uid, email, name, picture));
+            return Optional.of(new VerifiedFirebaseUser(uid, email, emailVerified, name, picture));
         } catch (Exception ex) {
             log.warn("Firebase public-cert token verification failed: {}", ex.getMessage());
             return Optional.empty();

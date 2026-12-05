@@ -56,7 +56,12 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       WISHORA_USE_REDIS: "true"
+      WISHORA_ENV: ${WISHORA_ENV:-production}
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:5173}
       WISHORA_JWT_SECRET: ${WISHORA_JWT_SECRET:-wishora-prod-jwt-secret-change-me}
+      WISHORA_ADMIN_EMAIL: ${WISHORA_ADMIN_EMAIL:-bharathraja171@gmail.com}
+      FIREBASE_ENABLED: ${FIREBASE_ENABLED:-false}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       RAZORPAY_ENABLED: ${RAZORPAY_ENABLED:-false}

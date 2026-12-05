@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom';
 import { Sparkles, Heart } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 
 export default function Footer() {
+  const { user } = useAuth();
+
   return (
     <footer className="border-t border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-black/30">
       <div className="wishora-shell py-10 sm:py-12">
@@ -35,7 +38,9 @@ export default function Footer() {
             <ul className="mt-3 space-y-2 text-sm text-slate-600 dark:text-slate-400">
               <li><Link to="/auth" className="hover:text-amber-400">Sign In / Register</Link></li>
               <li><Link to="/my-greetings" className="hover:text-amber-400">My Greetings</Link></li>
-              <li><Link to="/admin" className="hover:text-amber-400">Admin Console</Link></li>
+              {user?.role === 'ADMIN' && (
+                <li><Link to="/admin" className="hover:text-amber-400">Admin Console</Link></li>
+              )}
             </ul>
           </div>
         </div>

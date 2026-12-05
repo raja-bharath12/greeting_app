@@ -41,6 +41,18 @@ function RequireAuth({ children }) {
   return children;
 }
 
+function RequireAdmin({ children }) {
+  const { user, loading } = useAuth();
+
+  if (loading && !user) {
+    return <RouteLoader />;
+  }
+  if (!user || user.role !== 'ADMIN') {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
 function ScrollManager() {
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -149,7 +161,7 @@ function AppShell() {
             <Route path="/my-greetings" element={<RequireAuth><MyGreetingsPage /></RequireAuth>} />
             <Route path="/reminders" element={<RequireAuth><RemindersPage /></RequireAuth>} />
             <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
-            <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
+            <Route path="/admin" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

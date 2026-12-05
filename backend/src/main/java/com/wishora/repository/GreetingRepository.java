@@ -10,6 +10,16 @@ public interface GreetingRepository extends JpaRepository<Greeting, Long> {
     List<Greeting> findByUserIdOrderByUpdatedAtDesc(Long userId);
     Optional<Greeting> findByPublicId(String publicId);
 
+    @Query("""
+            SELECT g FROM Greeting g
+            LEFT JOIN FETCH g.user
+            JOIN FETCH g.occasion
+            JOIN FETCH g.theme
+            LEFT JOIN FETCH g.music
+            ORDER BY g.updatedAt DESC
+            """)
+    List<Greeting> findAllWithDetailsOrderByUpdatedAtDesc();
+
     @Query("SELECT g.customMusicUrl FROM Greeting g WHERE g.customMusicUrl IS NOT NULL")
     List<String> findAllReferencedCustomMusicUrls();
 

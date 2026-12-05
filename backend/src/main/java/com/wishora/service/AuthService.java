@@ -9,6 +9,7 @@ import com.wishora.exception.UnauthorizedException;
 import com.wishora.repository.GreetingRepository;
 import com.wishora.repository.SharedLinkRepository;
 import com.wishora.repository.UserRepository;
+import com.wishora.security.AdminAuthorizationService;
 import com.wishora.security.AuthenticatedUser;
 import com.wishora.security.FirebaseTokenVerifier;
 import com.wishora.security.JwtService;
@@ -32,6 +33,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final FirebaseTokenVerifier firebaseTokenVerifier;
     private final WishoraProperties properties;
+    private final AdminAuthorizationService adminAuthorizationService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AuthService(
@@ -41,7 +43,8 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             FirebaseTokenVerifier firebaseTokenVerifier,
-            WishoraProperties properties
+            WishoraProperties properties,
+            AdminAuthorizationService adminAuthorizationService
     ) {
         this.userRepository = userRepository;
         this.greetingRepository = greetingRepository;
@@ -50,11 +53,15 @@ public class AuthService {
         this.jwtService = jwtService;
         this.firebaseTokenVerifier = firebaseTokenVerifier;
         this.properties = properties;
+        this.adminAuthorizationService = adminAuthorizationService;
     }
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
         String normalizedEmail = req.email().trim().toLowerCase();
+        if (adminAuthorizationService.isAllowedAdminEmail(normalizedEmail)) {
+            throw new BadRequestException("This account must sign in using Google Sign-In.");
+        }
         if (userRepository.findByEmail(normalizedEmail).isPresent()) {
             throw new BadRequestException("An account with this email already exists.");
         }
@@ -64,17 +71,31 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         user.setRole("USER");
         user.setSubscriptionPlan("FREE");
+        user.setLastLoginAt(Instant.now());
         user = userRepository.save(user);
         String token = jwtService.generateToken(user);
         return new AuthResponse(token, toDto(user), firebaseTokenVerifier.isFirebaseEnabled() ? "firebase+jwt" : "development-jwt");
     }
 
+    @Transactional
     public AuthResponse login(LoginRequest req) {
-        User user = userRepository.findByEmail(req.email().trim().toLowerCase())
+        String normalizedEmail = req.email().trim().toLowerCase();
+        if (adminAuthorizationService.isAllowedAdminEmail(normalizedEmail)) {
+            throw new UnauthorizedException("Please use Continue with Google to sign in to this account.");
+        }
+        User user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new UnauthorizedException("Invalid email or password."));
         if (user.getPasswordHash() == null || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
             throw new UnauthorizedException("Invalid email or password.");
         }
+        if (user.isBlocked()) {
+            throw new UnauthorizedException(blockedMessage(user));
+        }
+        if (!"USER".equals(user.getRole())) {
+            user.setRole("USER");
+        }
+        user.setLastLoginAt(Instant.now());
+        user = userRepository.save(user);
         String token = jwtService.generateToken(user);
         return new AuthResponse(token, toDto(user), firebaseTokenVerifier.isFirebaseEnabled() ? "firebase+jwt" : "development-jwt");
     }
@@ -84,25 +105,30 @@ public class AuthService {
         var decoded = firebaseTokenVerifier.verify(req.idToken())
                 .orElseThrow(() -> new UnauthorizedException("Firebase authentication is not enabled or token is invalid."));
         String normalizedEmail = decoded.email().trim().toLowerCase();
+        String expectedRole = adminAuthorizationService.resolveRoleForVerifiedGoogleLogin(
+                normalizedEmail, decoded.emailVerified());
+
         User user = userRepository.findByFirebaseUid(decoded.uid())
                 .or(() -> userRepository.findByEmail(normalizedEmail))
                 .map(existing -> {
-                    boolean dirty = false;
-                    if (existing.getFirebaseUid() == null || existing.getFirebaseUid().isBlank()) {
+                    if (existing.isBlocked()) {
+                        throw new UnauthorizedException(blockedMessage(existing));
+                    }
+                    if (existing.getFirebaseUid() == null || existing.getFirebaseUid().isBlank()
+                            || existing.getFirebaseUid().startsWith("google-dev-")) {
                         existing.setFirebaseUid(decoded.uid());
-                        dirty = true;
                     }
                     if ((existing.getAvatarUrl() == null || existing.getAvatarUrl().isBlank())
                             && decoded.picture() != null && !decoded.picture().isBlank()) {
                         existing.setAvatarUrl(decoded.picture());
-                        dirty = true;
                     }
                     if ((existing.getName() == null || existing.getName().isBlank())
                             && decoded.name() != null && !decoded.name().isBlank()) {
                         existing.setName(decoded.name());
-                        dirty = true;
                     }
-                    return dirty ? userRepository.save(existing) : existing;
+                    existing.setRole(expectedRole);
+                    existing.setLastLoginAt(Instant.now());
+                    return userRepository.save(existing);
                 })
                 .orElseGet(() -> {
                     User u = new User();
@@ -110,8 +136,9 @@ public class AuthService {
                     u.setEmail(normalizedEmail);
                     u.setName(decoded.name() != null && !decoded.name().isBlank() ? decoded.name() : normalizedEmail);
                     u.setAvatarUrl(decoded.picture());
-                    u.setRole("USER");
+                    u.setRole(expectedRole);
                     u.setSubscriptionPlan("FREE");
+                    u.setLastLoginAt(Instant.now());
                     return userRepository.save(u);
                 });
         String token = jwtService.generateToken(user);
@@ -131,24 +158,29 @@ public class AuthService {
         if (req.idToken() != null && !req.idToken().isBlank() && firebaseTokenVerifier.isFirebaseEnabled()) {
             return loginWithFirebase(new FirebaseLoginRequest(req.idToken()));
         }
+        String normalizedEmail = req.email().trim().toLowerCase();
+        if (adminAuthorizationService.isAllowedAdminEmail(normalizedEmail)) {
+            throw new UnauthorizedException("Administrator sign-in requires verified Google authentication.");
+        }
         if (!isDevelopmentEnv()) {
             throw new UnauthorizedException("Google sign-in requires Firebase/OAuth configuration in production.");
         }
-        String normalizedEmail = req.email().trim().toLowerCase();
         String trimmedName = req.name().trim();
         String trimmedAvatar = req.avatarUrl() != null && !req.avatarUrl().isBlank() ? req.avatarUrl().trim() : null;
 
         User user = userRepository.findByEmail(normalizedEmail).map(existing -> {
-            boolean changed = false;
+            if (existing.isBlocked()) {
+                throw new UnauthorizedException(blockedMessage(existing));
+            }
             if ((existing.getAvatarUrl() == null || existing.getAvatarUrl().isBlank()) && trimmedAvatar != null) {
                 existing.setAvatarUrl(trimmedAvatar);
-                changed = true;
             }
             if (existing.getName() == null || existing.getName().isBlank()) {
                 existing.setName(trimmedName);
-                changed = true;
             }
-            return changed ? userRepository.save(existing) : existing;
+            existing.setRole("USER");
+            existing.setLastLoginAt(Instant.now());
+            return userRepository.save(existing);
         }).orElseGet(() -> {
             User u = new User();
             u.setName(trimmedName);
@@ -157,6 +189,7 @@ public class AuthService {
             u.setFirebaseUid("google-dev-" + UUID.randomUUID());
             u.setRole("USER");
             u.setSubscriptionPlan("FREE");
+            u.setLastLoginAt(Instant.now());
             return userRepository.save(u);
         });
 
@@ -168,8 +201,17 @@ public class AuthService {
     public ForgotPasswordResponse forgotPassword(ForgotPasswordRequest req) {
         String normalizedEmail = req.email().trim().toLowerCase();
         String envLabel = isDevelopmentEnv() ? "development" : "production";
+        if (adminAuthorizationService.isAllowedAdminEmail(normalizedEmail)) {
+            return new ForgotPasswordResponse(
+                    "sent",
+                    "This account uses Google Sign-In. Please click Continue with Google.",
+                    envLabel,
+                    null,
+                    15
+            );
+        }
         var userOpt = userRepository.findByEmail(normalizedEmail);
-        if (userOpt.isEmpty()) {
+        if (userOpt.isEmpty() || userOpt.get().isBlocked()) {
             return new ForgotPasswordResponse(
                     "sent",
                     "If an account exists for " + normalizedEmail + ", a 6-digit password reset code has been prepared.",
@@ -199,8 +241,14 @@ public class AuthService {
     @Transactional
     public AuthResponse resetPassword(ResetPasswordRequest req) {
         String normalizedEmail = req.email().trim().toLowerCase();
+        if (adminAuthorizationService.isAllowedAdminEmail(normalizedEmail)) {
+            throw new BadRequestException("Password reset is disabled for Google-managed administrator accounts.");
+        }
         User user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new BadRequestException("Invalid or expired verification code."));
+        if (user.isBlocked()) {
+            throw new UnauthorizedException(blockedMessage(user));
+        }
 
         if (user.getResetToken() == null
                 || user.getResetTokenExpiresAt() == null
@@ -212,6 +260,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         user.setResetToken(null);
         user.setResetTokenExpiresAt(null);
+        user.setLastLoginAt(Instant.now());
         user = userRepository.save(user);
 
         String token = jwtService.generateToken(user);
@@ -236,6 +285,9 @@ public class AuthService {
     @Transactional
     public void changePassword(AuthenticatedUser principal, ChangePasswordRequest req) {
         User user = requireUser(principal);
+        if (adminAuthorizationService.isAllowedAdminEmail(user.getEmail())) {
+            throw new BadRequestException("Password login is disabled for Google-managed administrator accounts.");
+        }
         if (user.getPasswordHash() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
             throw new BadRequestException("Current password is incorrect.");
         }
@@ -269,15 +321,32 @@ public class AuthService {
         return properties.env() == null || "development".equalsIgnoreCase(properties.env());
     }
 
+    private String blockedMessage(User user) {
+        String reason = user.getBlockedReason();
+        return "Your account has been suspended by an administrator."
+                + (reason != null && !reason.isBlank() ? " Reason: " + reason : "");
+    }
+
     private User requireUser(AuthenticatedUser principal) {
         if (principal == null) {
             throw new UnauthorizedException("Please sign in to continue.");
         }
-        return userRepository.findById(principal.userId())
+        User user = userRepository.findById(principal.userId())
                 .orElseThrow(() -> new UnauthorizedException("User account no longer exists."));
+        if (user.isBlocked()) {
+            throw new UnauthorizedException(blockedMessage(user));
+        }
+        return user;
     }
 
     public UserProfileDto toDto(User u) {
-        return new UserProfileDto(u.getId(), u.getName(), u.getEmail(), u.getRole(), u.getAvatarUrl(), u.getSubscriptionPlan());
+        return new UserProfileDto(
+                u.getId(),
+                u.getName(),
+                u.getEmail(),
+                adminAuthorizationService.resolveEffectiveRole(u),
+                u.getAvatarUrl(),
+                u.getSubscriptionPlan()
+        );
     }
 }

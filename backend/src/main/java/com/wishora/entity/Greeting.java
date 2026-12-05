@@ -116,6 +116,18 @@ public class Greeting {
     @Column(name = "gift_config_json", columnDefinition = "TEXT")
     private String giftConfigJson;
 
+    @Column(name = "blocked")
+    private Boolean blocked = false;
+
+    @Column(name = "blocked_reason", length = 255)
+    private String blockedReason;
+
+    @Column(name = "blocked_at")
+    private Instant blockedAt;
+
+    @Column(name = "blocked_by", length = 180)
+    private String blockedBy;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -195,6 +207,15 @@ public class Greeting {
     public void setEventConfigJson(String eventConfigJson) { this.eventConfigJson = eventConfigJson; }
     public String getGiftConfigJson() { return giftConfigJson; }
     public void setGiftConfigJson(String giftConfigJson) { this.giftConfigJson = giftConfigJson; }
+    public boolean isBlocked() { return Boolean.TRUE.equals(blocked); }
+    public Boolean getBlocked() { return Boolean.TRUE.equals(blocked); }
+    public void setBlocked(Boolean blocked) { this.blocked = Boolean.TRUE.equals(blocked); }
+    public String getBlockedReason() { return blockedReason; }
+    public void setBlockedReason(String blockedReason) { this.blockedReason = blockedReason; }
+    public Instant getBlockedAt() { return blockedAt; }
+    public void setBlockedAt(Instant blockedAt) { this.blockedAt = blockedAt; }
+    public String getBlockedBy() { return blockedBy; }
+    public void setBlockedBy(String blockedBy) { this.blockedBy = blockedBy; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

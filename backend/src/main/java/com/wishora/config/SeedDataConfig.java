@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wishora.entity.*;
 import com.wishora.repository.*;
+import com.wishora.security.AdminAuthorizationService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,7 +27,8 @@ public class SeedDataConfig {
             SharedLinkRepository sharedLinkRepo,
             GreetingReactionRepository reactionRepo,
             PasswordEncoder passwordEncoder,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            AdminAuthorizationService adminAuthorizationService
     ) {
         return args -> {
             User demoUser = userRepo.findByEmail("demo@wishora.com").orElseGet(() -> {
@@ -39,15 +41,19 @@ public class SeedDataConfig {
                 return userRepo.save(u);
             });
 
-            userRepo.findByEmail("admin@wishora.com").orElseGet(() -> {
-                User a = new User();
-                a.setName("Wishora Admin");
-                a.setEmail("admin@wishora.com");
-                a.setPasswordHash(passwordEncoder.encode("Admin123!"));
-                a.setRole("ADMIN");
-                a.setSubscriptionPlan("SPECIAL");
-                return userRepo.save(a);
-            });
+            // Demote any legacy or non-allowlisted admin accounts (e.g., admin@wishora.com)
+            for (User existingUser : userRepo.findAll()) {
+                boolean allowedAdmin = adminAuthorizationService.isAllowedAdminEmail(existingUser.getEmail())
+                        && existingUser.getFirebaseUid() != null
+                        && !existingUser.getFirebaseUid().startsWith("google-dev-");
+                if ("ADMIN".equalsIgnoreCase(existingUser.getRole()) && !allowedAdmin) {
+                    existingUser.setRole("USER");
+                    userRepo.save(existingUser);
+                } else if (allowedAdmin && !"ADMIN".equalsIgnoreCase(existingUser.getRole()) && !existingUser.isBlocked()) {
+                    existingUser.setRole("ADMIN");
+                    userRepo.save(existingUser);
+                }
+            }
 
             // Idempotent music tracks seeding
             List<MusicTrack> desiredTracks = List.of(

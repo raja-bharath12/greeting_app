@@ -40,6 +40,7 @@ public class GreetingService {
     private final SharedLinkRepository sharedLinkRepository;
     private final GeneratedVideoRepository videoRepository;
     private final GenerationJobRepository jobRepository;
+    private final PaymentRepository paymentRepository;
     private final PasswordEncoder passwordEncoder;
     private final WishoraProperties properties;
     private final NotificationService notificationService;
@@ -58,6 +59,7 @@ public class GreetingService {
             SharedLinkRepository sharedLinkRepository,
             GeneratedVideoRepository videoRepository,
             GenerationJobRepository jobRepository,
+            PaymentRepository paymentRepository,
             PasswordEncoder passwordEncoder,
             WishoraProperties properties,
             NotificationService notificationService,
@@ -75,6 +77,7 @@ public class GreetingService {
         this.sharedLinkRepository = sharedLinkRepository;
         this.videoRepository = videoRepository;
         this.jobRepository = jobRepository;
+        this.paymentRepository = paymentRepository;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
         this.notificationService = notificationService;
@@ -101,6 +104,9 @@ public class GreetingService {
         Greeting g = greetingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + id));
         assertCanAccessOwnedGreeting(g, principal, "edit");
+        if (g.isBlocked()) {
+            throw new BadRequestException("This greeting has been blocked by an administrator and cannot be edited.");
+        }
         if (g.getUser() == null && principal != null) {
             userRepository.findById(principal.userId()).ifPresent(g::setUser);
         }
@@ -132,6 +138,9 @@ public class GreetingService {
         Greeting g = greetingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + id));
         assertCanAccessOwnedGreeting(g, principal, "publish");
+        if (g.isBlocked()) {
+            throw new BadRequestException("This greeting has been blocked by an administrator and cannot be published.");
+        }
         g.setStatus("PUBLISHED");
         greetingRepository.save(g);
 
@@ -186,6 +195,13 @@ public class GreetingService {
         Greeting g = greetingRepository.findById(greetingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));
         assertCanAccessOwnedGreeting(g, principal, "delete");
+        purgeGreetingAndAssets(g);
+    }
+
+    @Transactional
+    public void adminDeleteGreeting(Long greetingId) {
+        Greeting g = greetingRepository.findById(greetingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));
         purgeGreetingAndAssets(g);
     }
 
@@ -252,6 +268,7 @@ public class GreetingService {
             if (v.getVideoUrl() != null) assetsToDelete.add(v.getVideoUrl());
         });
 
+        paymentRepository.clearGreetingReference(greetingId);
         rsvpRepository.deleteByGreetingId(greetingId);
         reactionRepository.deleteByGreetingId(greetingId);
         mediaRepository.deleteByGreetingId(greetingId);
@@ -278,6 +295,9 @@ public class GreetingService {
     public GreetingReactionDto addReaction(String slug, CreateReactionRequest req) {
         SharedLink link = sharedLinkRepository.findBySlug(slug)
                 .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (isBlockedForPublic(link.getGreeting())) {
+            throw new BadRequestException("This greeting has been blocked by an administrator for platform safety.");
+        }
         if (Boolean.TRUE.equals(link.getRevoked())) {
             throw new BadRequestException("This greeting link has been revoked.");
         }
@@ -300,6 +320,9 @@ public class GreetingService {
     public GreetingRsvpDto addRsvp(String slug, CreateRsvpRequest req) {
         SharedLink link = sharedLinkRepository.findBySlug(slug)
                 .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (isBlockedForPublic(link.getGreeting())) {
+            throw new BadRequestException("This greeting has been blocked by an administrator for platform safety.");
+        }
         if (Boolean.TRUE.equals(link.getRevoked())) {
             throw new BadRequestException("This greeting link has been revoked.");
         }
@@ -323,6 +346,9 @@ public class GreetingService {
     public PublicGreetingResponse peekMetadata(String slug) {
         SharedLink link = sharedLinkRepository.findBySlug(slug)
                 .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (isBlockedForPublic(link.getGreeting())) {
+            throw new BadRequestException("This greeting has been blocked by an administrator for platform safety.");
+        }
         if (Boolean.TRUE.equals(link.getRevoked())) {
             throw new BadRequestException("This greeting link has been revoked by the sender.");
         }
@@ -349,6 +375,9 @@ public class GreetingService {
     public PublicGreetingResponse viewPublic(String slug, String password) {
         SharedLink link = sharedLinkRepository.findBySlug(slug)
                 .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (isBlockedForPublic(link.getGreeting())) {
+            throw new BadRequestException("This greeting has been blocked by an administrator for platform safety.");
+        }
         if (Boolean.TRUE.equals(link.getRevoked())) {
             throw new BadRequestException("This greeting link has been revoked by the sender.");
         }
@@ -559,7 +588,11 @@ public class GreetingService {
         return UUID.randomUUID().toString().substring(0, 8);
     }
 
-    private MediaItemDto toMediaDto(GreetingMedia m) {
+    private boolean isBlockedForPublic(Greeting g) {
+        return g != null && (g.isBlocked() || (g.getUser() != null && g.getUser().isBlocked()));
+    }
+
+    public MediaItemDto toMediaDto(GreetingMedia m) {
         return new MediaItemDto(
                 m.getId(), m.getMediaType(), m.getMediaUrl(), m.getCaption(), m.getSortOrder(),
                 m.getFileSizeBytes(), m.getMimeType(), m.getFilterPreset(), m.getFrameStyle(), m.getStickerTag()
@@ -650,7 +683,10 @@ public class GreetingService {
                 g.getCustomMusicUrl(),
                 g.getCustomMusicTitle(),
                 g.getMusicStartSec(),
-                g.getMusicDurationSec()
+                g.getMusicDurationSec(),
+                g.isBlocked(),
+                g.getBlockedReason(),
+                g.getBlockedAt()
         );
     }
 }
