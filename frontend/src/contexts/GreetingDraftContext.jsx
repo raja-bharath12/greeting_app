@@ -41,6 +41,7 @@ const INITIAL_DRAFT = {
   occasionId: 1,
   occasionSlug: 'birthday',
   occasionName: 'Birthday',
+  customOccasionName: '',
   themeId: 1,
   themeName: 'Royal Gold',
   themeConfigJson: DEFAULT_THEME_CONFIG,

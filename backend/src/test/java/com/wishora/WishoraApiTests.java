@@ -581,6 +581,56 @@ class WishoraApiTests {
         mockMvc.perform(get(songUrl)).andExpect(status().isNotFound());
     }
 
+    @Test
+    void customOccasionNamePersistsAcrossGreetingDraftAndPublicView() throws Exception {
+        String createBody = """
+                {
+                  "occasionId": 1,
+                  "themeId": 1,
+                  "recipientName": "Princy",
+                  "senderName": "Albert",
+                  "message": "Happy 1st Work Anniversary!",
+                  "customOccasionName": "Work Anniversary"
+                }
+                """;
+
+        MvcResult created = mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.occasionName").value("Work Anniversary"))
+                .andReturn();
+        long greetingId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/greetings/" + greetingId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPublic\":true,\"customSlug\":\"work-anniv-2026\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.occasionName").value("Work Anniversary"));
+
+        mockMvc.perform(get("/api/public/greetings/work-anniv-2026"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.occasionName").value("Work Anniversary"));
+
+        String updateToSeededBody = """
+                {
+                  "occasionId": 2,
+                  "themeId": 1,
+                  "recipientName": "Princy",
+                  "senderName": "Albert",
+                  "message": "Happy Anniversary!",
+                  "customOccasionName": "Anniversary"
+                }
+                """;
+
+        mockMvc.perform(put("/api/greetings/" + greetingId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateToSeededBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.occasionId").value(2))
+                .andExpect(jsonPath("$.occasionName").value("Anniversary"));
+    }
+
     private String buildMediaJson(int count) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < count; i++) {

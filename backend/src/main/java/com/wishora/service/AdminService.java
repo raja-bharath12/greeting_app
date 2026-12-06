@@ -378,7 +378,7 @@ public class AdminService {
                 isGuest,
                 g.getRecipientName(),
                 g.getSenderName(),
-                g.getOccasion().getName(),
+                g.resolveOccasionName("Celebration"),
                 g.getTheme().getName(),
                 g.getExperienceType(),
                 g.getLanguage(),

@@ -412,7 +412,7 @@ public class GreetingService {
                 link.getPasswordHash() != null && !link.getPasswordHash().isBlank(),
                 false,
                 g.getRecipientName(), g.getSenderName(), g.getRelationship(), g.getLanguage(),
-                g.getOccasion().getSlug(), g.getOccasion().getName(), g.getTheme().getName(),
+                g.getOccasion().getSlug(), resolveEffectiveOccasionName(g), g.getTheme().getName(),
                 resolveEffectiveThemeConfig(g), g.getCustomThemeConfigJson(),
                 null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                 null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
@@ -444,7 +444,7 @@ public class GreetingService {
                 return new PublicGreetingResponse(
                         slug, g.getStatus(), true, true,
                         g.getRecipientName(), g.getSenderName(), g.getRelationship(), g.getLanguage(),
-                        g.getOccasion().getSlug(), g.getOccasion().getName(), g.getTheme().getName(),
+                        g.getOccasion().getSlug(), resolveEffectiveOccasionName(g), g.getTheme().getName(),
                         effectiveThemeConfig, g.getCustomThemeConfigJson(),
                         null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                         null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
@@ -458,7 +458,7 @@ public class GreetingService {
             return new PublicGreetingResponse(
                     slug, "SCHEDULED", false, true,
                     g.getRecipientName(), g.getSenderName(), g.getRelationship(), g.getLanguage(),
-                    g.getOccasion().getSlug(), g.getOccasion().getName(), g.getTheme().getName(),
+                    g.getOccasion().getSlug(), resolveEffectiveOccasionName(g), g.getTheme().getName(),
                     effectiveThemeConfig, g.getCustomThemeConfigJson(),
                     null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                     null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
@@ -497,7 +497,7 @@ public class GreetingService {
                 g.getRelationship(),
                 g.getLanguage(),
                 g.getOccasion().getSlug(),
-                g.getOccasion().getName(),
+                resolveEffectiveOccasionName(g),
                 g.getTheme().getName(),
                 effectiveThemeConfig,
                 g.getCustomThemeConfigJson(),
@@ -543,6 +543,10 @@ public class GreetingService {
         return g.getMusic() != null ? g.getMusic().getAudioUrl() : null;
     }
 
+    public String resolveEffectiveOccasionName(Greeting g) {
+        return g.resolveOccasionName("Celebration");
+    }
+
     public String resolveEffectiveThemeConfig(Greeting g) {
         if (g.getCustomThemeConfigJson() != null && !g.getCustomThemeConfigJson().isBlank()) {
             return g.getCustomThemeConfigJson();
@@ -558,6 +562,10 @@ public class GreetingService {
         MusicTrack music = req.musicId() != null ? musicRepository.findById(req.musicId()).orElse(null) : null;
 
         g.setOccasion(occasion);
+        String trimmedCustomOccasion = req.customOccasionName() != null ? req.customOccasionName().trim() : "";
+        g.setCustomOccasionName(!trimmedCustomOccasion.isEmpty() && !trimmedCustomOccasion.equalsIgnoreCase(occasion.getName())
+                ? trimmedCustomOccasion
+                : null);
         g.setTheme(theme);
         g.setMusic(music);
         g.setRecipientName(req.recipientName().trim());
@@ -693,7 +701,7 @@ public class GreetingService {
                 g.getPublicId(),
                 g.getOccasion().getId(),
                 g.getOccasion().getSlug(),
-                g.getOccasion().getName(),
+                resolveEffectiveOccasionName(g),
                 g.getTheme().getId(),
                 g.getTheme().getName(),
                 resolveEffectiveThemeConfig(g),

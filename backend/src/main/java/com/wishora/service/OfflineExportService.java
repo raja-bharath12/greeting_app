@@ -146,7 +146,7 @@ public class OfflineExportService {
         payload.put("recipientName", nonNull(g.getRecipientName(), "Dear Friend"));
         payload.put("senderName", nonNull(g.getSenderName(), "Someone Special"));
         payload.put("relationship", nonNull(g.getRelationship(), ""));
-        payload.put("occasionName", g.getOccasion() != null ? g.getOccasion().getName() : "Celebration");
+        payload.put("occasionName", g.resolveOccasionName("Celebration"));
         payload.put("themeName", g.getTheme() != null ? g.getTheme().getName() : "Classic");
         payload.put("language", nonNull(g.getLanguage(), "English"));
         payload.put("message", nonNull(g.getMessage(), ""));
@@ -1755,7 +1755,7 @@ public class OfflineExportService {
 
     private ThemePalette parsePalette(String themeConfigJson, Greeting g) {
         return parsePalette(themeConfigJson).withOccasion(
-                g.getOccasion() != null ? g.getOccasion().getName() : "Celebration"
+                g.resolveOccasionName("Celebration")
         );
     }
 }

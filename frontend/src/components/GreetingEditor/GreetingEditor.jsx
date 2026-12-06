@@ -196,6 +196,7 @@ export default function GreetingEditor() {
   const stepScrollRef = useRef({});
   const prevStepRef = useRef(step);
   const restoringStepScrollRef = useRef(false);
+  const step3OccasionInputRef = useRef(null);
   const setStep = (nextOrUpdater) => {
     const target = typeof nextOrUpdater === 'function' ? nextOrUpdater(step) : nextOrUpdater;
     const bounded = Math.min(7, Math.max(1, Number(target) || 1));
@@ -320,8 +321,8 @@ export default function GreetingEditor() {
   };
 
   const handleContinueStep = () => {
-    if (step === 3 && (!draft.recipientName.trim() || !draft.senderName.trim())) {
-      setErrorMsg('Please enter both Recipient Name and Your Name before continuing to Step 4.');
+    if (step === 3 && (!draft.occasionName?.trim() || !draft.recipientName.trim() || !draft.senderName.trim())) {
+      setErrorMsg('Please enter Occasion, Recipient Name, and Your Name before continuing to Step 4.');
       return;
     }
     if (step === 4 && !draft.message.trim()) {
@@ -359,6 +360,39 @@ export default function GreetingEditor() {
     setPreviewRevealMode(false);
   };
 
+  const handleStep3OccasionChange = (value) => {
+    const trimmed = value.trim();
+    const matched = occasions.find(
+      (o) =>
+        o.name.toLowerCase() === trimmed.toLowerCase() ||
+        o.slug.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (matched) {
+      updateDraft(
+        {
+          occasionId: matched.id,
+          occasionSlug: matched.slug,
+          occasionName: matched.name,
+          customOccasionName: '',
+        },
+        { step: 3 }
+      );
+      return;
+    }
+    const customSlug = trimmed
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    updateDraft(
+      {
+        occasionSlug: customSlug || 'celebration',
+        occasionName: value,
+        customOccasionName: trimmed,
+      },
+      { step: 3 }
+    );
+  };
+
   const handleSelectOccasionInStudio = async (occ) => {
     const isDifferentOccasion = occ.id !== draft.occasionId;
     let list = [];
@@ -377,6 +411,7 @@ export default function GreetingEditor() {
         occasionId: occ.id,
         occasionSlug: occ.slug,
         occasionName: occ.name,
+        customOccasionName: '',
         themeId: firstTheme.id,
         themeName: firstTheme.name,
         themeConfigJson: firstTheme.configJson,
@@ -396,7 +431,7 @@ export default function GreetingEditor() {
       return;
     }
 
-    const occPatch = { occasionId: occ.id, occasionSlug: occ.slug, occasionName: occ.name };
+    const occPatch = { occasionId: occ.id, occasionSlug: occ.slug, occasionName: occ.name, customOccasionName: '' };
     if (isDifferentOccasion) {
       resetDraftWith(occPatch, { step: 1, unlockStep: 2 });
       clearLocalEditorState();
@@ -413,6 +448,7 @@ export default function GreetingEditor() {
       occasionId: occOverride ? occOverride.id : theme.occasionId,
       occasionSlug: occOverride ? occOverride.slug : theme.occasionSlug || draft.occasionSlug,
       occasionName: occOverride ? occOverride.name : theme.occasionName,
+      customOccasionName: '',
       themeId: theme.id,
       themeName: theme.name,
       themeConfigJson: theme.configJson,
@@ -739,9 +775,9 @@ export default function GreetingEditor() {
   };
 
   const saveAndPublish = async (asDraftOnly = false) => {
-    if (!draft.recipientName.trim() || !draft.senderName.trim()) {
+    if (!draft.occasionName?.trim() || !draft.recipientName.trim() || !draft.senderName.trim()) {
       setStep(3);
-      setErrorMsg('Please enter both Recipient Name and Your Name (Step 3) before publishing.');
+      setErrorMsg('Please enter Occasion, Recipient Name, and Your Name (Step 3) before publishing.');
       return;
     }
     if (!draft.message.trim()) {
@@ -784,6 +820,7 @@ export default function GreetingEditor() {
         customMusicTitle: draft.customMusicTitle || null,
         musicStartSec: Number(draft.musicStartSec) || 0,
         musicDurationSec: draft.musicDurationSec != null ? Number(draft.musicDurationSec) : 30,
+        customOccasionName: (draft.customOccasionName || draft.occasionName || '').trim() || null,
       };
 
       const saved = draft.id
@@ -1024,10 +1061,12 @@ export default function GreetingEditor() {
                     <button
                       type="button"
                       onClick={() => {
+                        const baseOcc = occasions.find((o) => Number(o.id) === Number(draft.occasionId));
                         resetDraftWith({
                           occasionId: draft.occasionId,
-                          occasionSlug: draft.occasionSlug,
-                          occasionName: draft.occasionName,
+                          occasionSlug: baseOcc?.slug || draft.occasionSlug,
+                          occasionName: baseOcc?.name || draft.occasionName,
+                          customOccasionName: '',
                           themeId: draft.themeId,
                           themeName: draft.themeName,
                           themeConfigJson: draft.themeConfigJson,
@@ -1239,12 +1278,50 @@ export default function GreetingEditor() {
               <div>
                 <h2 className="font-serif text-2xl font-bold">Who is this surprise for?</h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Occasion: <strong className="text-amber-400">{draft.occasionName}</strong> • Theme:{' '}
+                  Occasion: <strong className="text-amber-400">{draft.occasionName || 'Not set'}</strong> • Theme:{' '}
                   <strong className="text-amber-400">{draft.themeName}</strong>
                 </p>
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="step3-occasion-input"
+                    className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5"
+                  >
+                    Occasion *
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="step3-occasion-input"
+                      ref={step3OccasionInputRef}
+                      list="step3-occasion-options"
+                      value={draft.occasionName}
+                      onChange={(e) => handleStep3OccasionChange(e.target.value)}
+                      placeholder="e.g., Birthday, Anniversary, Housewarming, Graduation"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 pr-10 text-sm focus:border-amber-400 focus:outline-none"
+                    />
+                    {draft.occasionName && (
+                      <button
+                        type="button"
+                        aria-label="Clear occasion"
+                        onClick={() => {
+                          handleStep3OccasionChange('');
+                          step3OccasionInputRef.current?.focus();
+                        }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <datalist id="step3-occasion-options">
+                    {occasions.map((occ) => (
+                      <option key={occ.id} value={occ.name} />
+                    ))}
+                  </datalist>
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     Recipient Name *

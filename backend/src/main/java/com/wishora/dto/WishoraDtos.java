@@ -144,7 +144,8 @@ public class WishoraDtos {
             String customMusicUrl,
             String customMusicTitle,
             Double musicStartSec,
-            Double musicDurationSec
+            Double musicDurationSec,
+            String customOccasionName
     ) {}
 
     public record MediaItemInput(

@@ -24,6 +24,9 @@ public class Greeting {
     @JoinColumn(name = "occasion_id", nullable = false)
     private Occasion occasion;
 
+    @Column(name = "custom_occasion_name", length = 120)
+    private String customOccasionName;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "theme_id", nullable = false)
     private Theme theme;
@@ -147,6 +150,14 @@ public class Greeting {
     public void setUser(User user) { this.user = user; }
     public Occasion getOccasion() { return occasion; }
     public void setOccasion(Occasion occasion) { this.occasion = occasion; }
+    public String getCustomOccasionName() { return customOccasionName; }
+    public void setCustomOccasionName(String customOccasionName) { this.customOccasionName = customOccasionName; }
+    public String resolveOccasionName(String fallback) {
+        if (customOccasionName != null && !customOccasionName.isBlank()) {
+            return customOccasionName.trim();
+        }
+        return occasion != null ? occasion.getName() : fallback;
+    }
     public Theme getTheme() { return theme; }
     public void setTheme(Theme theme) { this.theme = theme; }
     public MusicTrack getMusic() { return music; }

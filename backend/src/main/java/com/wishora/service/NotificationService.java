@@ -171,7 +171,7 @@ public class NotificationService {
     }
 
     private NotificationItemDto toReactionNotification(Greeting g, String slug, GreetingReaction reaction) {
-        String occasionName = g.getOccasion() != null ? g.getOccasion().getName() : "Greeting";
+        String occasionName = g.resolveOccasionName("Greeting");
         return new NotificationItemDto(
                 "REACTION-" + reaction.getId(),
                 "REACTION",
@@ -191,7 +191,7 @@ public class NotificationService {
     }
 
     private NotificationItemDto toRsvpNotification(Greeting g, String slug, GreetingRsvp rsvp) {
-        String occasionName = g.getOccasion() != null ? g.getOccasion().getName() : "Greeting";
+        String occasionName = g.resolveOccasionName("Greeting");
         String emoji = switch (rsvp.getAttending()) {
             case "MAYBE" -> "🤔";
             case "NO" -> "❌";

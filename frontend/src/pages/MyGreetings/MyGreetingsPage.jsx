@@ -129,6 +129,7 @@ export default function MyGreetingsPage() {
       occasionId: g.occasionId,
       occasionSlug: g.occasionSlug || '',
       occasionName: g.occasionName,
+      customOccasionName: '',
       themeId: g.themeId,
       themeName: g.themeName,
       themeConfigJson: g.themeConfigJson,
