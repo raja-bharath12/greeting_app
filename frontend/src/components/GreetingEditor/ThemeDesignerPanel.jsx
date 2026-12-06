@@ -1,4 +1,4 @@
-import { RotateCcw, Palette, Box, Layers, Sparkles, Type, ShieldCheck, Move3d, Gauge, Sun, Images } from 'lucide-react';
+import { RotateCcw, Palette, Box, Layers, Sparkles, Type, ShieldCheck, Move3d, Gauge, Sun, Images, Check } from 'lucide-react';
 import {
   ATMOSPHERE_GLOW_OPTIONS,
   ATMOSPHERE_MOOD_PRESETS,
@@ -131,27 +131,44 @@ export default function ThemeDesignerPanel({
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {PALETTE_PRESETS.map((p) => (
-            <button
-              key={p.name}
-              type="button"
-              onClick={() =>
-                patchCfg({
-                  bg: p.bg,
-                  bgGradient: p.bgGradient,
-                  accent: p.accent,
-                  secondary: p.secondary,
-                })
-              }
-              className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-white/10 p-2 text-left text-[11px] font-medium hover:border-amber-400 transition"
-            >
-              <span
-                className="h-5 w-5 shrink-0 rounded-full border border-white/25"
-                style={{ background: p.bgGradient }}
-              />
-              <span className="truncate">{p.name}</span>
-            </button>
-          ))}
+          {PALETTE_PRESETS.map((p) => {
+            const norm = (v = '') => String(v).trim().toLowerCase();
+            const isSelected =
+              norm(effectiveCfg.bg) === norm(p.bg) &&
+              norm(effectiveCfg.accent) === norm(p.accent) &&
+              norm(effectiveCfg.secondary) === norm(p.secondary);
+            return (
+              <button
+                key={p.name}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() =>
+                  patchCfg({
+                    bg: p.bg,
+                    bgGradient: p.bgGradient,
+                    accent: p.accent,
+                    secondary: p.secondary,
+                  })
+                }
+                className={`flex items-center justify-between gap-2 rounded-xl border p-2 text-left text-[11px] font-medium transition ${
+                  isSelected
+                    ? 'border-amber-400 bg-amber-400/15 text-amber-600 dark:text-amber-300 ring-1 ring-amber-400/40'
+                    : 'border-slate-200 dark:border-white/10 hover:border-amber-400'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`h-5 w-5 shrink-0 rounded-full border ${
+                      isSelected ? 'border-amber-300 ring-2 ring-amber-400/40' : 'border-white/25'
+                    }`}
+                    style={{ background: p.bgGradient }}
+                  />
+                  <span className="truncate">{p.name}</span>
+                </span>
+                {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
+              </button>
+            );
+          })}
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-2">
