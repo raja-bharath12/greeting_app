@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Palette, Sliders, User, MessageSquare, Image as ImageIcon, Music, Sparkles,
-  Wand2, RefreshCw, Languages, Upload, ArrowUp, ArrowDown, Trash2, Lock,
-  Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, RotateCcw, ShieldCheck, Volume2
+  Wand2, RefreshCw, Languages, Upload, ArrowUp, ArrowDown, ArrowRight, Trash2, Lock,
+  Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, RotateCcw, ShieldCheck, Volume2, X
 } from 'lucide-react';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { resolveMediaUrl, wishoraApi } from '../../services/api';
 import {
   LANGUAGES,
@@ -19,6 +20,7 @@ import {
   PHOTO_LAYOUT_THEMES,
   PHOTO_MOTION_OPTIONS,
   PHOTO_MOTION_SPEEDS,
+  getGeneralThemes,
   parseThemeConfig,
   isLightColor,
   safeParseJsonArray,
@@ -205,7 +207,11 @@ export default function GreetingEditor() {
   };
   const [occasions, setOccasions] = useState([]);
   const [occasionThemes, setOccasionThemes] = useState([]);
+  const [allThemes, setAllThemes] = useState([]);
+  const [mobileThemeScope, setMobileThemeScope] = useState('general');
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [musicList, setMusicList] = useState([]);
+  const isMobile = useIsMobile();
   const [aiLoading, setAiLoading] = useState(false);
   const [aiDesignLoading, setAiDesignLoading] = useState(false);
   const [captionIdeas, setCaptionIdeas] = useState([]);
@@ -244,6 +250,7 @@ export default function GreetingEditor() {
 
   useEffect(() => {
     wishoraApi.getOccasions().then(setOccasions).catch(() => {});
+    wishoraApi.getThemes().then(setAllThemes).catch(() => {});
     wishoraApi.getMusic().then(setMusicList).catch(() => {});
     if ('speechSynthesis' in window) {
       window.speechSynthesis.getVoices();
@@ -420,9 +427,12 @@ export default function GreetingEditor() {
       resetDraftWith(themePatch, { step: 1, unlockStep: 2 });
       clearLocalEditorState();
     } else {
-      updateDraft(themePatch, { step: 1 });
+      updateDraft(themePatch, { step: 1, unlockStep: 2 });
     }
     setStatusNote(`Applied "${theme.name}" theme with ${cfg.scene3d} 3D scene & ${cfg.cardStyle} frame.`);
+    if (isMobile) {
+      setSearchParams({ step: '2' });
+    }
   };
 
   const handleAiAutoStyle = async () => {
@@ -867,10 +877,24 @@ export default function GreetingEditor() {
     themeConfigJson: effectiveThemeConfigJson,
   };
   const activePreviewCfg = parseThemeConfig(effectiveThemeConfigJson);
+  const mobileStepThemes =
+    mobileThemeScope === 'general'
+      ? (getGeneralThemes(allThemes).length > 0 ? getGeneralThemes(allThemes) : occasionThemes)
+      : (allThemes.length > 0 ? allThemes : occasionThemes);
+
+  const handleMobileBubbleClick = (targetId) => {
+    if (targetId === step) return;
+    if (targetId === step + 1 && targetId > maxUnlockedStep) {
+      handleContinueStep();
+      return;
+    }
+    goToStep(targetId);
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-4 md:space-y-6 pb-28 md:pb-0">
+      {/* Desktop Title & Legend (PC untouched) */}
+      <div className="hidden md:flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-500">
             Advanced Theme &amp; Greeting Studio
@@ -896,8 +920,34 @@ export default function GreetingEditor() {
         </div>
       </div>
 
-      {/* Stepper (sequential one-by-one progression; green only when modified) */}
-      <div className="flex gap-2 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-4 sm:overflow-visible lg:grid-cols-7">
+      {/* Mobile Compact Header */}
+      <div className="md:hidden flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-md">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+              Step {step} / 7
+            </span>
+            <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+              {draft.themeName || 'General Theme'}
+            </span>
+          </div>
+          <h1 className="mt-0.5 truncate font-serif text-lg font-bold">
+            {STEPS[step - 1]?.label}
+          </h1>
+        </div>
+        {step < 7 && (
+          <button
+            type="button"
+            onClick={() => setMobilePreviewOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-xs font-bold text-amber-600 dark:text-amber-300"
+          >
+            <Eye className="h-3.5 w-3.5" /> Preview
+          </button>
+        )}
+      </div>
+
+      {/* Desktop Stepper (PC untouched; mobile uses bottom bubble bar) */}
+      <div className="hidden md:grid md:grid-cols-4 lg:grid-cols-7 gap-2">
         {STEPS.map((s) => {
           const Icon = s.icon;
           const active = step === s.id;
@@ -956,9 +1006,17 @@ export default function GreetingEditor() {
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-serif text-2xl font-bold">Select Occasion & Signature Theme</h2>
+                  <h2 className="font-serif text-2xl font-bold">
+                    <span className="hidden md:inline">Select Occasion & Signature Theme</span>
+                    <span className="md:hidden">Choose a General Theme</span>
+                  </h2>
                   <p className="text-sm text-slate-500 dark:text-slate-400">
-                    Every occasion unlocks completely different 3D themes, motifs, and layouts.
+                    <span className="hidden md:inline">
+                      Every occasion unlocks completely different 3D themes, motifs, and layouts.
+                    </span>
+                    <span className="md:hidden">
+                      Tap any theme below to jump straight to Step 2 and customise it.
+                    </span>
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -993,6 +1051,92 @@ export default function GreetingEditor() {
                 </div>
               </div>
 
+              {/* Mobile Step 1: General Themes (no 24-occasion clutter) */}
+              <div className="md:hidden space-y-4">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobileThemeScope('general')}
+                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                      mobileThemeScope === 'general'
+                        ? 'bg-amber-400 text-slate-950 shadow-sm'
+                        : 'border border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    ✨ General Themes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileThemeScope('all')}
+                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                      mobileThemeScope === 'all'
+                        ? 'bg-amber-400 text-slate-950 shadow-sm'
+                        : 'border border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    All Themes ({allThemes.length || occasionThemes.length})
+                  </button>
+                </div>
+
+                <div className="grid gap-3">
+                  {mobileStepThemes.map((t) => {
+                    const cfg = parseThemeConfig(t.configJson);
+                    const light = isLightColor(cfg.bg);
+                    const selected = Number(draft.themeId) === Number(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => handleSelectThemeInStudio(t)}
+                        className={`relative overflow-hidden rounded-2xl border p-4 text-left transition active:scale-[0.99] ${
+                          selected
+                            ? 'border-amber-400 ring-2 ring-amber-400/60 shadow-glow'
+                            : 'border-white/15 hover:border-amber-400/60'
+                        }`}
+                        style={{
+                          background: cfg.bgGradient || cfg.bg,
+                          color: light ? '#0f172a' : '#f8fafc',
+                        }}
+                      >
+                        <OccasionMotifOverlay cfg={cfg} compact />
+                        <div className="relative z-10 pr-12">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase border"
+                              style={{ borderColor: `${cfg.accent}66`, color: cfg.accent }}
+                            >
+                              {mobileThemeScope === 'general' ? 'General' : t.experienceType}
+                            </span>
+                            {selected && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-slate-950">
+                                <Check className="h-3 w-3" /> Selected
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="mt-2 text-lg font-bold" style={{ fontFamily: cfg.font }}>
+                            {t.name}
+                          </h3>
+                          <p className="mt-1 text-[11px] opacity-80 line-clamp-2 font-sans">
+                            {t.description}
+                          </p>
+                          <div className="mt-2.5 flex items-center justify-between gap-2 text-[10px] font-sans">
+                            <div className="flex flex-wrap gap-1 opacity-90">
+                              <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">3D: {cfg.scene3d}</span>
+                              <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">{cfg.cardStyle}</span>
+                            </div>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-slate-950">
+                              Step 2 <ArrowRight className="h-3 w-3" />
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Desktop Occasion Pills + Occasion Themes (PC untouched) */}
+              <div className="hidden md:block space-y-6">
               {/* Occasion Pills */}
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
@@ -1072,6 +1216,7 @@ export default function GreetingEditor() {
                     );
                   })}
                 </div>
+              </div>
               </div>
             </div>
           )}
@@ -1162,7 +1307,7 @@ export default function GreetingEditor() {
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Emotion Goal
                 </label>
-                <div className="grid gap-2.5 sm:grid-cols-5">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
                   {EMOTION_OPTIONS.map((em) => (
                     <button
                       key={em.id}
@@ -1752,7 +1897,7 @@ export default function GreetingEditor() {
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Surprise Opening Ritual (9 Interactive Animations)
                 </label>
-                <div className="grid gap-2.5 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {REVEAL_TYPES.map((rev) => (
                     <button
                       key={rev.id}
@@ -1937,8 +2082,8 @@ export default function GreetingEditor() {
             </div>
           )}
 
-          {/* Navigation Footer */}
-          <div className="mt-8 flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-5">
+          {/* Desktop Navigation Footer (PC untouched; mobile uses fixed bottom bar) */}
+          <div className="mt-8 hidden md:flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-5">
             <button
               type="button"
               disabled={step === 1}
@@ -1960,9 +2105,9 @@ export default function GreetingEditor() {
           </div>
         </div>
 
-        {/* Sticky Live Preview Stage (Steps 1-6) */}
+        {/* Sticky Live Preview Stage (Desktop Steps 1-6; PC untouched) */}
         {step < 7 && (
-          <div className="lg:col-span-6 lg:sticky lg:top-20 space-y-3">
+          <div className="hidden md:block lg:col-span-6 lg:sticky lg:top-20 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-4 py-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                 <Eye className="h-4 w-4 text-amber-400" />
@@ -2027,6 +2172,186 @@ export default function GreetingEditor() {
             </button>
           </div>
         )}
+      </div>
+
+      {/* Mobile Full-Screen Live Preview Modal */}
+      {isMobile && mobilePreviewOpen && step < 7 && (
+        <div
+          onClick={() => setMobilePreviewOpen(false)}
+          className="fixed inset-0 z-50 md:hidden flex flex-col bg-black/85 backdrop-blur-md p-3 overflow-y-auto"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="mx-auto my-auto w-full max-w-lg space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 text-white">
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                <Eye className="h-4 w-4 text-amber-400" />
+                <span>Live Preview</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewRevealMode((r) => !r);
+                    setPreviewResetKey((k) => k + 1);
+                  }}
+                  className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-semibold"
+                >
+                  {previewRevealMode ? 'Open Card' : 'Test Surprise'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewResetKey((k) => k + 1)}
+                  className="rounded-lg border border-white/15 p-1.5"
+                  aria-label="Replay preview"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobilePreviewOpen(false)}
+                  className="rounded-lg bg-white/15 p-1.5"
+                  aria-label="Close preview"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-[72dvh] overflow-y-auto rounded-3xl">
+              <GreetingExperiencePlayer
+                key={previewResetKey}
+                greeting={previewGreetingData}
+                autoStartReveal={!previewRevealMode}
+                compact
+                allowReactions={false}
+                showSafeZoneGuide={showSafeZoneGuide}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMobilePreviewOpen(false)}
+                className="flex-1 rounded-2xl border border-white/20 bg-white/10 py-3 text-xs font-bold text-white"
+              >
+                Back to Edit
+              </button>
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => {
+                  setMobilePreviewOpen(false);
+                  saveAndPublish(false);
+                }}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 py-3 text-xs font-bold text-white shadow-glow"
+              >
+                {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                Publish Link
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Fixed Step Bubbles + Bottom-Right Next Button */}
+      <div className="fixed inset-x-0 bottom-0 z-40 md:hidden border-t border-slate-200/80 dark:border-white/15 bg-white/95 dark:bg-[#0d0b14]/95 backdrop-blur-xl px-3 pt-2 pb-[calc(0.65rem+env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgba(0,0,0,0.35)]">
+        {errorMsg && (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-[11px] font-medium text-rose-600 dark:text-rose-200">
+            <span className="line-clamp-2">{errorMsg}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMsg('')}
+              className="shrink-0 rounded-full p-0.5 hover:bg-rose-500/20"
+              aria-label="Dismiss error"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400 px-0.5">
+          <span className="truncate">
+            <span className="text-amber-500 dark:text-amber-300">Step {step} of 7</span> · {STEPS[step - 1]?.label}
+          </span>
+          {step < 7 ? (
+            <button
+              type="button"
+              onClick={() => setMobilePreviewOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-300"
+            >
+              <Eye className="h-3 w-3" /> Preview
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={publishing}
+              onClick={() => saveAndPublish(true)}
+              className="shrink-0 text-amber-500 dark:text-amber-300 underline"
+            >
+              {draftSaved ? 'Draft Saved ✓' : 'Save Draft'}
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          {/* 7 Step Bubble Buttons */}
+          <div className="flex flex-1 min-w-0 items-center gap-1 min-[380px]:gap-1.5 overflow-x-auto py-0.5 no-scrollbar">
+            {STEPS.map((s) => {
+              const active = step === s.id;
+              const changed = Boolean(draft.changedSteps?.[s.id]);
+              const isNextImmediate = s.id === step + 1 && s.id > maxUnlockedStep;
+              const locked = s.id > maxUnlockedStep && !isNextImmediate;
+
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleMobileBubbleClick(s.id)}
+                  aria-label={`Step ${s.id}: ${s.label}`}
+                  title={s.label}
+                  className={`relative flex h-7 w-7 min-[380px]:h-8 min-[380px]:w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition-all active:scale-95 ${
+                    active
+                      ? 'bg-gradient-to-br from-amber-400 via-rose-500 to-indigo-500 text-white shadow-glow ring-2 ring-amber-300/60 scale-105'
+                      : changed
+                      ? 'border border-emerald-400/70 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
+                      : locked
+                      ? 'border border-slate-200/70 dark:border-white/10 bg-slate-100/60 dark:bg-white/[0.03] text-slate-400 opacity-50'
+                      : 'border border-slate-300 dark:border-white/20 bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {s.id}
+                  {changed && !active && (
+                    <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-1 ring-white dark:ring-[#0d0b14]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Bottom-Right Next / Publish Button */}
+          {step < 7 ? (
+            <button
+              type="button"
+              onClick={handleContinueStep}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-3.5 py-2 text-xs font-bold text-white shadow-glow active:scale-95 transition"
+            >
+              <span>Next</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={publishing}
+              onClick={() => saveAndPublish(false)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-3.5 py-2 text-xs font-bold text-white shadow-glow active:scale-95 transition disabled:opacity-60"
+            >
+              {publishing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              <span>Publish</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {publishedGreeting && (

@@ -22,6 +22,7 @@ import {
   StepConnectorBeam,
 } from '../../components/Animations/ScrollMotion';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { wishoraApi } from '../../services/api';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 
@@ -87,6 +88,7 @@ export default function HomePage() {
   const { updateDraft } = useGreetingDraft();
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
+  const isMobile = useIsMobile();
 
   const heroRef = useRef(null);
   const heroScrollRef = useRef(0);
@@ -139,8 +141,8 @@ export default function HomePage() {
       themeConfigJson: theme.configJson,
       customThemeConfigJson: '',
       experienceType: theme.experienceType,
-    });
-    navigate('/customize');
+    }, { step: 1, unlockStep: 2 });
+    navigate(isMobile ? '/customize?step=2' : '/customize');
   };
 
   const scrollToOccasions = () => {
@@ -232,7 +234,7 @@ export default function HomePage() {
             className="mt-9 flex flex-wrap items-center justify-center gap-4"
           >
             <Link
-              to="/occasions"
+              to={isMobile ? '/themes' : '/occasions'}
               className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-7 py-3.5 text-sm font-semibold text-white shadow-glow hover:opacity-95 transition"
             >
               Create Your Greeting <ArrowRight className="h-4 w-4" />
@@ -518,7 +520,7 @@ export default function HomePage() {
 
             <div className="relative">
               <Link
-                to="/occasions"
+                to={isMobile ? '/themes' : '/occasions'}
                 className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-8 py-3.5 text-sm font-bold text-white shadow-glow hover:scale-[1.02] hover:opacity-95 transition"
               >
                 Start Creating Free <ArrowRight className="h-4 w-4" />

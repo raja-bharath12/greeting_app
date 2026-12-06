@@ -383,6 +383,52 @@ export const GIFT_STYLES = [
   { id: 'gift-voucher', label: 'Luxury Gift Voucher' },
 ];
 
+// Curated all-purpose visual themes shown in Mobile General Theme mode
+export const GENERAL_THEME_SLUGS = [
+  'royal-gold',
+  'pink-dream',
+  'magical-aurora',
+  'golden-hour-crew',
+  'botanical-grace',
+  'golden-origami',
+  'skyline-gratitude',
+  'crimson-velvet',
+  'starlight-vows',
+  'champagne-confetti',
+  'midnight-spark',
+  'galaxy-cosmos',
+  'electric-milestone',
+  'modern-loft-glow',
+  'sunday-sunbeam',
+  'polaroid-roadtrip',
+];
+
+export function getGeneralThemes(themes = []) {
+  if (!Array.isArray(themes) || themes.length === 0) return [];
+  const slugOrder = new Map(GENERAL_THEME_SLUGS.map((slug, idx) => [slug, idx]));
+  const curated = themes
+    .filter((t) => slugOrder.has(t.slug) || t.occasionSlug === 'general')
+    .sort((a, b) => {
+      const idxA = slugOrder.has(a.slug) ? slugOrder.get(a.slug) : 999;
+      const idxB = slugOrder.has(b.slug) ? slugOrder.get(b.slug) : 999;
+      return idxA - idxB;
+    });
+
+  if (curated.length >= 6) return curated;
+
+  // Fallback for custom databases: pick up to 12 diverse themes across occasions
+  const seenOccasions = new Set();
+  const diverse = [];
+  for (const t of themes) {
+    if (!seenOccasions.has(t.occasionId)) {
+      seenOccasions.add(t.occasionId);
+      diverse.push(t);
+    }
+    if (diverse.length >= 12) break;
+  }
+  return diverse.length > 0 ? diverse : themes.slice(0, 12);
+}
+
 export function downloadCalendarIcs({ title, description = '', startIso, location = '', url = '' }) {
   const start = startIso ? new Date(startIso) : new Date();
   const end = new Date(start.getTime() + 60 * 60 * 1000);

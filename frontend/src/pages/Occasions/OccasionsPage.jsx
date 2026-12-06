@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, Sparkles } from 'lucide-react';
 import OccasionCard from '../../components/OccasionCard/OccasionCard';
 import { wishoraApi } from '../../services/api';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
@@ -42,6 +42,21 @@ export default function OccasionsPage() {
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
           Choose the celebration you are crafting for. Every occasion unlocks curated visual themes, music, and AI prompts.
         </p>
+      </div>
+
+      <div className="md:hidden mt-5">
+        <Link
+          to="/themes"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-400/15 via-rose-500/10 to-indigo-500/10 p-4 text-left"
+        >
+          <div>
+            <p className="text-xs font-bold text-amber-500 dark:text-amber-300">✨ Prefer a General Theme?</p>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+              Skip occasions and jump straight into general themes.
+            </p>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-amber-400" />
+        </Link>
       </div>
 
       <div className="mt-6 flex flex-wrap gap-2">

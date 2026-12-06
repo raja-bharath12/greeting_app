@@ -3,7 +3,14 @@ import { Eye, Sparkles, Check, Box } from 'lucide-react';
 import { parseThemeConfig, isLightColor } from '../../utils/themeUtils';
 import OccasionMotifOverlay from '../Animations/OccasionMotifOverlay';
 
-export default function ThemeCard({ theme, selected, onSelect, onPreview }) {
+export default function ThemeCard({
+  theme,
+  selected,
+  onSelect,
+  onPreview,
+  occasionLabelOverride = '',
+  selectLabel = '',
+}) {
   const cfg = parseThemeConfig(theme.configJson);
   const lightBg = isLightColor(cfg.bg);
 
@@ -56,7 +63,9 @@ export default function ThemeCard({ theme, selected, onSelect, onPreview }) {
         </div>
 
         <div className="relative z-10 pr-12">
-          <p className="text-[11px] uppercase tracking-widest opacity-80 font-semibold">{theme.occasionName}</p>
+          <p className="text-[11px] uppercase tracking-widest opacity-80 font-semibold">
+            {occasionLabelOverride || theme.occasionName}
+          </p>
           <h3 className="mt-1 text-2xl font-bold leading-tight" style={{ fontFamily: cfg.font }}>
             {theme.name}
           </h3>
@@ -104,7 +113,7 @@ export default function ThemeCard({ theme, selected, onSelect, onPreview }) {
             }`}
           >
             {selected && <Check className="h-3.5 w-3.5" />}
-            {selected ? 'Selected' : 'Use & Customize'}
+            {selected ? 'Selected' : (selectLabel || 'Use & Customize')}
           </button>
           {onPreview && (
             <button

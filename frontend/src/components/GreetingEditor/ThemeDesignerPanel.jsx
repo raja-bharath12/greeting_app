@@ -154,8 +154,8 @@ export default function ThemeDesignerPanel({
           ))}
         </div>
 
-        <div className="grid grid-cols-3 gap-3 pt-2">
-          <label className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 px-3 py-2 text-xs">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-2">
+          <label className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200 dark:border-white/10 px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs">
             <span>Background</span>
             <input
               type="color"
@@ -164,7 +164,7 @@ export default function ThemeDesignerPanel({
               className="h-6 w-8 cursor-pointer rounded bg-transparent"
             />
           </label>
-          <label className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 px-3 py-2 text-xs">
+          <label className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200 dark:border-white/10 px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs">
             <span>Primary Accent</span>
             <input
               type="color"
@@ -173,7 +173,7 @@ export default function ThemeDesignerPanel({
               className="h-6 w-8 cursor-pointer rounded bg-transparent"
             />
           </label>
-          <label className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 px-3 py-2 text-xs">
+          <label className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200 dark:border-white/10 px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs">
             <span>Secondary Glow</span>
             <input
               type="color"

@@ -143,6 +143,7 @@ function AppShell() {
   const location = useLocation();
   const isRecipientView = location.pathname.startsWith('/g/');
   const isAuthView = location.pathname === '/auth';
+  const isCustomizeView = location.pathname === '/customize';
 
   return (
     <div className="flex min-h-[100dvh] w-full flex-col">
@@ -166,7 +167,11 @@ function AppShell() {
           </Routes>
         </Suspense>
       </main>
-      {!isRecipientView && !isAuthView && <Footer />}
+      {!isRecipientView && !isAuthView && (
+        <div className={isCustomizeView ? 'hidden md:block' : undefined}>
+          <Footer />
+        </div>
+      )}
       <NotificationCenter />
     </div>
   );
