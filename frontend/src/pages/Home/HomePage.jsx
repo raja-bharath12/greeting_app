@@ -8,11 +8,10 @@ import {
   useTransform,
 } from 'framer-motion';
 import {
-  Sparkles, ArrowRight, Gift, Wand2, Share2, Play, Check, Star, ChevronDown
+  Sparkles, ArrowRight, Gift, Wand2, Share2, Check, Star, ChevronDown
 } from 'lucide-react';
 import OccasionCard from '../../components/OccasionCard/OccasionCard';
 import ThemeCard from '../../components/ThemeCard/ThemeCard';
-import GreetingExperiencePlayer from '../../components/Animations/GreetingExperiencePlayer';
 import {
   AmbientScrollBackdrop,
   ScrollChapterPill,
@@ -33,7 +32,6 @@ const HOME_SECTIONS = [
   { id: 'occasions', label: 'Occasions' },
   { id: 'how-it-works', label: 'How It Works' },
   { id: 'themes', label: 'Theme Studio' },
-  { id: 'demo', label: 'Live Demo' },
   { id: 'testimonials', label: 'Reviews' },
   { id: 'free-access', label: 'Free Access' },
   { id: 'faq', label: 'FAQ' },
@@ -152,23 +150,6 @@ export default function HomePage() {
     });
   };
 
-  const sampleDemoGreeting = {
-    recipientName: 'Rahul',
-    senderName: 'Aarav',
-    relationship: 'Best Friend',
-    occasionName: 'Birthday',
-    themeName: 'Royal Gold',
-    experienceType: 'INTERACTIVE',
-    surpriseRevealType: 'GIFT_BOX',
-    themeConfigJson:
-      '{"bg":"#0f0c14","bgGradient":"radial-gradient(circle at 20% 20%, #2d1b4e 0%, #0f0c14 60%, #1a1205 100%)","accent":"#d4af37","secondary":"#f59e0b","particle":"confetti","scene3d":"aurora","motif":"cake-sparkle","pattern":"bokeh","cardStyle":"royal-frame","layout":"centered","font":"Playfair Display"}',
-    message:
-      'Happy Birthday, Rahul! From late-night chai runs to chasing our biggest dreams, every chapter is brighter with you around.',
-    secretMessage: 'Check your inbox tonight — your concert tickets are waiting!',
-    stickersJson: '["Birthday Legend","Day One Crew"]',
-    media: [],
-  };
-
   return (
     <>
       <ScrollProgressBar />
@@ -238,12 +219,6 @@ export default function HomePage() {
               className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-7 py-3.5 text-sm font-semibold text-white shadow-glow hover:opacity-95 transition"
             >
               Create Your Greeting <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              to="/g/8xK92LmP"
-              className="inline-flex items-center gap-2 rounded-2xl border border-white/20 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur-md hover:bg-white/10 transition"
-            >
-              <Play className="h-4 w-4 text-amber-300" /> Experience Live Demo
             </Link>
           </motion.div>
         </motion.div>
@@ -406,27 +381,6 @@ export default function HomePage() {
             ))}
           </div>
         )}
-      </section>
-
-      {/* Interactive Demo */}
-      <section id="demo" className="wishora-shell relative z-10 scroll-mt-24">
-        <SectionRevealHeading
-          eyebrow="Interactive Demo"
-          title="Try Unwrapping a Wishora Surprise"
-          subtitle="Click the gift box below to experience what your recipient sees when they open your link."
-          align="center"
-          className="mb-8"
-        />
-
-        <ScrollParallaxStage>
-          <div className="relative">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-4 -z-10 rounded-[2rem] bg-gradient-to-r from-amber-500/20 via-rose-500/15 to-indigo-500/20 blur-2xl opacity-75"
-            />
-            <GreetingExperiencePlayer greeting={sampleDemoGreeting} />
-          </div>
-        </ScrollParallaxStage>
       </section>
 
       {/* Testimonials */}

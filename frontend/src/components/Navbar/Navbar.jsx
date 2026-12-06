@@ -42,7 +42,6 @@ export default function Navbar() {
           <NavLink to="/occasions" className={navLinkClass}>Occasions</NavLink>
           <NavLink to="/themes" className={navLinkClass}>Themes</NavLink>
           <NavLink to="/customize" className={navLinkClass}>Create Greeting</NavLink>
-          <NavLink to="/g/8xK92LmP" className={navLinkClass}>Live Demo</NavLink>
           <NavLink to="/my-greetings" className={navLinkClass}>My Greetings</NavLink>
           <NavLink to="/reminders" className={navLinkClass}>Reminders</NavLink>
           {user?.role === 'ADMIN' && (
@@ -133,7 +132,6 @@ export default function Navbar() {
           <Link onClick={() => setMobileOpen(false)} to="/occasions" className="block py-1.5 text-sm font-medium">Occasions</Link>
           <Link onClick={() => setMobileOpen(false)} to="/themes" className="block py-1.5 text-sm font-medium">Themes</Link>
           <Link onClick={() => setMobileOpen(false)} to="/customize" className="block py-1.5 text-sm font-medium">Create Greeting</Link>
-          <Link onClick={() => setMobileOpen(false)} to="/g/8xK92LmP" className="block py-1.5 text-sm font-medium">Live Demo</Link>
           <Link onClick={() => setMobileOpen(false)} to="/my-greetings" className="block py-1.5 text-sm font-medium">My Greetings</Link>
           <Link onClick={() => setMobileOpen(false)} to="/reminders" className="block py-1.5 text-sm font-medium">Reminders</Link>
           {user ? (

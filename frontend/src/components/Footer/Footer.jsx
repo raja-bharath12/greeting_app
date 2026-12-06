@@ -29,7 +29,6 @@ export default function Footer() {
               <li><Link to="/occasions" className="hover:text-amber-400">Occasions</Link></li>
               <li><Link to="/themes" className="hover:text-amber-400">Theme Studio</Link></li>
               <li><Link to="/customize" className="hover:text-amber-400">Greeting Editor</Link></li>
-              <li><Link to="/g/8xK92LmP" className="hover:text-amber-400">Sample Greeting</Link></li>
             </ul>
           </div>
 
