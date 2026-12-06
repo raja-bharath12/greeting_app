@@ -67,10 +67,31 @@ export function NotificationProvider({ children }) {
   const [streamConnected, setStreamConnected] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [activeGreetingId, setActiveGreetingId] = useState(null);
+  const [justOpenedEventIds, setJustOpenedEventIds] = useState([]);
   const [toastNotification, setToastNotification] = useState(null);
   const [lastLiveEventAt, setLastLiveEventAt] = useState(0);
 
   const toastTimerRef = useRef(null);
+  const itemsRef = useRef([]);
+  const unreadCountRef = useRef(0);
+  const modalOpenRef = useRef(false);
+  const activeGreetingIdRef = useRef(null);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  useEffect(() => {
+    unreadCountRef.current = unreadCount;
+  }, [unreadCount]);
+
+  useEffect(() => {
+    modalOpenRef.current = modalOpen;
+  }, [modalOpen]);
+
+  useEffect(() => {
+    activeGreetingIdRef.current = activeGreetingId;
+  }, [activeGreetingId]);
 
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current) {
@@ -111,7 +132,7 @@ export function NotificationProvider({ children }) {
   const markAllRead = useCallback(async (greetingId = null) => {
     if (!user) return;
     try {
-      const data = await wishoraApi.markNotificationsRead(greetingId);
+      const data = await wishoraApi.markNotificationsRead(greetingId ? { greetingId } : {});
       const nextItems = Array.isArray(data?.items) ? data.items : [];
       setItems(nextItems);
       setUnreadCount(typeof data?.unreadCount === 'number' ? data.unreadCount : 0);
@@ -120,15 +141,52 @@ export function NotificationProvider({ children }) {
     }
   }, [user]);
 
+  const markItemRead = useCallback(async (eventId) => {
+    if (!user || !eventId) return;
+    setItems((prev) =>
+      prev.map((item) => (item.eventId === eventId ? { ...item, seenBySender: true } : item))
+    );
+    setUnreadCount((prev) => Math.max(0, prev - 1));
+    try {
+      const data = await wishoraApi.markNotificationsRead({ eventId });
+      if (Array.isArray(data?.items)) setItems(data.items);
+      if (typeof data?.unreadCount === 'number') setUnreadCount(data.unreadCount);
+    } catch {
+      // Ignore transient network errors
+    }
+  }, [user]);
+
   const openInbox = useCallback((greetingId = null) => {
-    setActiveGreetingId(greetingId ?? null);
+    const scopeId = greetingId ?? null;
+    const unreadInScope = itemsRef.current.filter(
+      (item) => !item.seenBySender && (scopeId == null || item.greetingId === scopeId)
+    );
+    if (unreadInScope.length > 0) {
+      const ids = unreadInScope.map((item) => item.eventId);
+      setJustOpenedEventIds(ids);
+      setItems((prev) =>
+        prev.map((item) =>
+          scopeId == null || item.greetingId === scopeId
+            ? { ...item, seenBySender: true }
+            : item
+        )
+      );
+      setUnreadCount((prev) => Math.max(0, prev - unreadInScope.length));
+    } else {
+      setJustOpenedEventIds([]);
+    }
+    setActiveGreetingId(scopeId);
     setModalOpen(true);
     dismissToast();
-  }, [dismissToast]);
+    if (unreadInScope.length > 0 || unreadCountRef.current > 0) {
+      markAllRead(scopeId);
+    }
+  }, [dismissToast, markAllRead]);
 
   const closeInbox = useCallback(() => {
     setModalOpen(false);
     setActiveGreetingId(null);
+    setJustOpenedEventIds([]);
   }, []);
 
   useEffect(() => {
@@ -164,19 +222,34 @@ export function NotificationProvider({ children }) {
       }
 
       if (eventName === 'notification' && payload.eventId) {
-        let isNewItem = false;
-        setItems((prev) => {
-          if (prev.some((existing) => existing.eventId === payload.eventId)) {
-            return prev;
-          }
-          isNewItem = true;
-          return [payload, ...prev].slice(0, 200);
-        });
+        const alreadyExists = itemsRef.current.some((existing) => existing.eventId === payload.eventId);
+        const viewingSameScope =
+          modalOpenRef.current &&
+          (activeGreetingIdRef.current == null || activeGreetingIdRef.current === payload.greetingId);
 
-        if (isNewItem || !payload.seenBySender) {
-          setUnreadCount((prevCount) => (isNewItem ? prevCount + 1 : prevCount));
+        if (viewingSameScope) {
+          setItems((prev) => {
+            if (prev.some((existing) => existing.eventId === payload.eventId)) return prev;
+            return [{ ...payload, seenBySender: true }, ...prev].slice(0, 200);
+          });
+          setJustOpenedEventIds((prev) =>
+            prev.includes(payload.eventId) ? prev : [...prev, payload.eventId]
+          );
           setLastLiveEventAt(Date.now());
-          showToast(payload);
+          wishoraApi.markNotificationsRead({ eventId: payload.eventId }).catch(() => {});
+          return;
+        }
+
+        if (!alreadyExists) {
+          setItems((prev) => {
+            if (prev.some((existing) => existing.eventId === payload.eventId)) return prev;
+            return [payload, ...prev].slice(0, 200);
+          });
+          if (!payload.seenBySender) {
+            setUnreadCount((prevCount) => prevCount + 1);
+            setLastLiveEventAt(Date.now());
+            showToast(payload);
+          }
         }
       }
     };
@@ -248,6 +321,8 @@ export function NotificationProvider({ children }) {
         openInbox,
         closeInbox,
         markAllRead,
+        markItemRead,
+        justOpenedEventIds,
         refreshInbox,
         toastNotification,
         dismissToast,

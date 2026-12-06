@@ -4,10 +4,12 @@ import com.wishora.dto.WishoraDtos.*;
 import com.wishora.entity.Greeting;
 import com.wishora.entity.GreetingReaction;
 import com.wishora.entity.GreetingRsvp;
+import com.wishora.entity.GreetingViewLog;
 import com.wishora.entity.SharedLink;
 import com.wishora.exception.UnauthorizedException;
 import com.wishora.repository.GreetingReactionRepository;
 import com.wishora.repository.GreetingRsvpRepository;
+import com.wishora.repository.GreetingViewLogRepository;
 import com.wishora.repository.SharedLinkRepository;
 import com.wishora.security.AuthenticatedUser;
 import jakarta.annotation.PreDestroy;
@@ -31,6 +33,7 @@ public class NotificationService {
 
     private final GreetingReactionRepository reactionRepository;
     private final GreetingRsvpRepository rsvpRepository;
+    private final GreetingViewLogRepository viewLogRepository;
     private final SharedLinkRepository sharedLinkRepository;
 
     private final ConcurrentHashMap<Long, CopyOnWriteArrayList<SseEmitter>> emittersByUser = new ConcurrentHashMap<>();
@@ -43,10 +46,12 @@ public class NotificationService {
     public NotificationService(
             GreetingReactionRepository reactionRepository,
             GreetingRsvpRepository rsvpRepository,
+            GreetingViewLogRepository viewLogRepository,
             SharedLinkRepository sharedLinkRepository
     ) {
         this.reactionRepository = reactionRepository;
         this.rsvpRepository = rsvpRepository;
+        this.viewLogRepository = viewLogRepository;
         this.sharedLinkRepository = sharedLinkRepository;
         this.heartbeatScheduler.scheduleAtFixedRate(this::sendHeartbeats, 25, 25, TimeUnit.SECONDS);
     }
@@ -98,10 +103,12 @@ public class NotificationService {
         Long userId = principal.userId();
         List<GreetingReaction> reactions = reactionRepository.findAllForOwnerOrderByCreatedAtDesc(userId);
         List<GreetingRsvp> rsvps = rsvpRepository.findAllForOwnerOrderByCreatedAtDesc(userId);
+        List<GreetingViewLog> viewLogs = viewLogRepository.findAllForOwnerOrderByOpenedAtDesc(userId);
 
         Set<Long> greetingIds = new LinkedHashSet<>();
         reactions.forEach(r -> greetingIds.add(r.getGreeting().getId()));
         rsvps.forEach(r -> greetingIds.add(r.getGreeting().getId()));
+        viewLogs.forEach(v -> greetingIds.add(v.getGreeting().getId()));
 
         Map<Long, String> slugByGreetingId = greetingIds.isEmpty()
                 ? Collections.emptyMap()
@@ -112,7 +119,7 @@ public class NotificationService {
                                 (first, ignored) -> first
                         ));
 
-        List<NotificationItemDto> allItems = new ArrayList<>(reactions.size() + rsvps.size());
+        List<NotificationItemDto> allItems = new ArrayList<>(reactions.size() + rsvps.size() + viewLogs.size());
         for (GreetingReaction reaction : reactions) {
             Greeting g = reaction.getGreeting();
             allItems.add(toReactionNotification(g, slugByGreetingId.get(g.getId()), reaction));
@@ -120,6 +127,10 @@ public class NotificationService {
         for (GreetingRsvp rsvp : rsvps) {
             Greeting g = rsvp.getGreeting();
             allItems.add(toRsvpNotification(g, slugByGreetingId.get(g.getId()), rsvp));
+        }
+        for (GreetingViewLog viewLog : viewLogs) {
+            Greeting g = viewLog.getGreeting();
+            allItems.add(toOpenNotification(g, slugByGreetingId.get(g.getId()), viewLog));
         }
 
         allItems.sort(Comparator.comparing(NotificationItemDto::createdAt).reversed());
@@ -132,20 +143,42 @@ public class NotificationService {
     }
 
     @Transactional
-    public NotificationInboxDto markAsRead(AuthenticatedUser principal, Long greetingId) {
+    public NotificationInboxDto markAsRead(AuthenticatedUser principal, Long greetingId, String eventId) {
         if (principal == null) {
             throw new UnauthorizedException("Please sign in to update notifications.");
         }
 
         Long userId = principal.userId();
-        if (greetingId != null) {
+        if (eventId != null && !eventId.isBlank()) {
+            markSingleEventRead(userId, eventId.trim());
+        } else if (greetingId != null) {
             reactionRepository.markAllReadForOwnerAndGreeting(userId, greetingId);
             rsvpRepository.markAllReadForOwnerAndGreeting(userId, greetingId);
+            viewLogRepository.markAllReadForOwnerAndGreeting(userId, greetingId);
         } else {
             reactionRepository.markAllReadForOwner(userId);
             rsvpRepository.markAllReadForOwner(userId);
+            viewLogRepository.markAllReadForOwner(userId);
         }
         return getInbox(principal);
+    }
+
+    private void markSingleEventRead(Long userId, String eventId) {
+        int dashIdx = eventId.indexOf('-');
+        if (dashIdx <= 0 || dashIdx >= eventId.length() - 1) return;
+        String kind = eventId.substring(0, dashIdx).toUpperCase();
+        Long itemId;
+        try {
+            itemId = Long.parseLong(eventId.substring(dashIdx + 1));
+        } catch (NumberFormatException ex) {
+            return;
+        }
+        switch (kind) {
+            case "REACTION" -> reactionRepository.markOneReadForOwner(userId, itemId);
+            case "RSVP" -> rsvpRepository.markOneReadForOwner(userId, itemId);
+            case "OPEN" -> viewLogRepository.markOneReadForOwner(userId, itemId);
+            default -> {}
+        }
     }
 
     public void publishReaction(Greeting greeting, String slug, GreetingReaction reaction) {
@@ -166,8 +199,19 @@ public class NotificationService {
         dispatchAfterCommit(ownerId, payload);
     }
 
+    public void publishOpen(Greeting greeting, String slug, GreetingViewLog viewLog) {
+        if (greeting.getUser() == null || greeting.getUser().getId() == null) {
+            return;
+        }
+        Long ownerId = greeting.getUser().getId();
+        NotificationItemDto payload = toOpenNotification(greeting, slug, viewLog);
+        dispatchAfterCommit(ownerId, payload);
+    }
+
     private long countUnread(Long userId) {
-        return reactionRepository.countUnreadForOwner(userId) + rsvpRepository.countUnreadForOwner(userId);
+        return reactionRepository.countUnreadForOwner(userId)
+                + rsvpRepository.countUnreadForOwner(userId)
+                + viewLogRepository.countUnreadForOwner(userId);
     }
 
     private NotificationItemDto toReactionNotification(Greeting g, String slug, GreetingReaction reaction) {
@@ -212,6 +256,26 @@ public class NotificationService {
                 rsvp.getGuestCount(),
                 !Boolean.FALSE.equals(rsvp.getSeenBySender()),
                 rsvp.getCreatedAt()
+        );
+    }
+
+    private NotificationItemDto toOpenNotification(Greeting g, String slug, GreetingViewLog viewLog) {
+        String occasionName = g.resolveOccasionName("Greeting");
+        return new NotificationItemDto(
+                "OPEN-" + viewLog.getId(),
+                "OPEN",
+                viewLog.getId(),
+                g.getId(),
+                slug,
+                g.getRecipientName(),
+                occasionName,
+                viewLog.getViewerName(),
+                "👀",
+                null,
+                null,
+                null,
+                !Boolean.FALSE.equals(viewLog.getSeenBySender()),
+                viewLog.getOpenedAt()
         );
     }
 

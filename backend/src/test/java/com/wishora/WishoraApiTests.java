@@ -631,6 +631,83 @@ class WishoraApiTests {
                 .andExpect(jsonPath("$.occasionName").value("Anniversary"));
     }
 
+    @Test
+    void publicOpenLogsViewerNamesAndMarkReadClearsSingleAndScopedNotifications() throws Exception {
+        MvcResult reg = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Open Tracker Sender\",\"email\":\"opentrack@example.com\",\"password\":\"StrongPass123!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = objectMapper.readTree(reg.getResponse().getContentAsString()).get("token").asText();
+
+        MvcResult gRes = mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"Group Friends\",\"senderName\":\"Open Tracker Sender\",\"message\":\"Welcome everyone!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long greetingId = objectMapper.readTree(gRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/greetings/" + greetingId + "/publish")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPublic\":true,\"customSlug\":\"group-open-2026\"}"))
+                .andExpect(status().isOk());
+
+        // Pre-check with countOpen=false does not bump openCount before viewer submits name
+        mockMvc.perform(get("/api/public/greetings/group-open-2026?countOpen=false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipientName").value("Group Friends"));
+
+        mockMvc.perform(get("/api/greetings/" + greetingId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sharedLink.openCount").value(0))
+                .andExpect(jsonPath("$.opens", hasSize(0)));
+
+        mockMvc.perform(post("/api/public/greetings/group-open-2026/open")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"viewerName\":\"Karthik\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerName").value("Karthik"));
+
+        mockMvc.perform(post("/api/public/greetings/group-open-2026/open")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"viewerName\":\"Divya\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerName").value("Divya"));
+
+        mockMvc.perform(get("/api/greetings/" + greetingId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sharedLink.openCount").value(2))
+                .andExpect(jsonPath("$.opens", hasSize(2)));
+
+        MvcResult inboxRes = mockMvc.perform(get("/api/notifications")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(2))
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andReturn();
+
+        String firstEventId = objectMapper.readTree(inboxRes.getResponse().getContentAsString())
+                .get("items").get(0).get("eventId").asText();
+
+        mockMvc.perform(post("/api/notifications/mark-read")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventId\":\"" + firstEventId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(1));
+
+        mockMvc.perform(post("/api/notifications/mark-read")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"greetingId\":" + greetingId + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(0));
+    }
+
     private String buildMediaJson(int count) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < count; i++) {

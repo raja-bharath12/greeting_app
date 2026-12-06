@@ -103,6 +103,17 @@ public class WishoraDtos {
             @NotBlank String guestName, @NotBlank String attending, Integer guestCount, String note
     ) {}
 
+    public record RecordGreetingOpenRequest(
+            @NotBlank(message = "Please enter your name before opening.")
+            @Size(max = 120, message = "Name must be 120 characters or less.")
+            String viewerName,
+            String password
+    ) {}
+
+    public record GreetingOpenDto(
+            Long id, String viewerName, Instant openedAt
+    ) {}
+
     public record SavedDateDto(
             Long id, String personName, String relationship, String occasionName,
             String celebrationDate, Integer remindDaysBefore, String notes, long daysUntil, boolean reminderActive
@@ -172,7 +183,8 @@ public class WishoraDtos {
             String chaptersJson, String stickersJson, List<GreetingReactionDto> reactions,
             String eventConfigJson, String giftConfigJson, List<GreetingRsvpDto> rsvps,
             String customMusicUrl, String customMusicTitle, Double musicStartSec, Double musicDurationSec,
-            Boolean blocked, String blockedReason, Instant blockedAt
+            Boolean blocked, String blockedReason, Instant blockedAt,
+            List<GreetingOpenDto> opens
     ) {}
 
     public record PublicGreetingResponse(
@@ -311,6 +323,7 @@ public class WishoraDtos {
     ) {}
 
     public record MarkNotificationsReadRequest(
-            Long greetingId
+            Long greetingId,
+            String eventId
     ) {}
 }

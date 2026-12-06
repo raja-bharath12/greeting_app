@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Lock, Clock, Sparkles, AlertCircle, CalendarPlus } from 'lucide-react';
+import { Lock, Clock, Sparkles, AlertCircle, CalendarPlus, UserCheck, ArrowRight } from 'lucide-react';
 import GreetingExperiencePlayer from '../../components/Animations/GreetingExperiencePlayer';
 import { wishoraApi } from '../../services/api';
 import { parseThemeConfig, downloadCalendarIcs } from '../../utils/themeUtils';
@@ -42,8 +42,19 @@ function ScheduledCountdown({ targetIso, accent }) {
 
 export default function WatchGreetingPage() {
   const { slug } = useParams();
+  const viewerStorageKey = `wishora_viewer_${slug}`;
   const [data, setData] = useState(null);
   const [password, setPassword] = useState('');
+  const [viewerName, setViewerName] = useState(() => {
+    try {
+      return sessionStorage.getItem(`wishora_viewer_${slug}`) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [viewerNameDraft, setViewerNameDraft] = useState('');
+  const [checkinBusy, setCheckinBusy] = useState(false);
+  const [checkinError, setCheckinError] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -52,8 +63,8 @@ export default function WatchGreetingPage() {
     setError('');
     try {
       const res = pwd
-        ? await wishoraApi.unlockPublicGreeting(slug, pwd)
-        : await wishoraApi.viewPublicGreeting(slug);
+        ? await wishoraApi.unlockPublicGreeting(slug, pwd, { countOpen: false })
+        : await wishoraApi.viewPublicGreeting(slug, null, { countOpen: false });
       setData(res);
     } catch (err) {
       setError(err?.response?.data?.message || 'This greeting link could not be found or has expired.');
@@ -63,6 +74,13 @@ export default function WatchGreetingPage() {
   };
 
   useEffect(() => {
+    try {
+      setViewerName(sessionStorage.getItem(viewerStorageKey) || '');
+    } catch {
+      setViewerName('');
+    }
+    setViewerNameDraft('');
+    setCheckinError('');
     loadGreeting();
   }, [slug]);
 
@@ -168,13 +186,121 @@ export default function WatchGreetingPage() {
     );
   }
 
+  const handleViewerCheckin = async (e) => {
+    e.preventDefault();
+    const cleanName = viewerNameDraft.trim();
+    if (!cleanName) {
+      setCheckinError('Please enter your name so the sender knows who opened & replied.');
+      return;
+    }
+    setCheckinBusy(true);
+    setCheckinError('');
+    try {
+      await wishoraApi.recordPublicOpen(slug, {
+        viewerName: cleanName,
+        password: password || null,
+      });
+      try {
+        sessionStorage.setItem(viewerStorageKey, cleanName);
+      } catch {
+        // Ignore storage errors
+      }
+      setViewerName(cleanName);
+    } catch (err) {
+      setCheckinError(err?.response?.data?.message || 'Unable to open greeting right now. Please try again.');
+    } finally {
+      setCheckinBusy(false);
+    }
+  };
+
+  const handleSwitchViewer = () => {
+    try {
+      sessionStorage.removeItem(viewerStorageKey);
+    } catch {
+      // Ignore storage errors
+    }
+    setViewerNameDraft(viewerName);
+    setViewerName('');
+    setCheckinError('');
+  };
+
+  if (!viewerName) {
+    return (
+      <div
+        className="flex min-h-[100dvh] items-center justify-center p-4 text-white"
+        style={{ background: cfg.bgGradient || cfg.bg }}
+      >
+        <form
+          onSubmit={handleViewerCheckin}
+          className="w-full max-w-md rounded-3xl border border-white/15 bg-black/55 p-7 sm:p-8 text-center backdrop-blur-xl shadow-2xl space-y-4"
+        >
+          <div
+            className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10"
+            style={{ color: cfg.accent }}
+          >
+            <UserCheck className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest" style={{ color: cfg.accent }}>
+              {data.occasionName || 'Celebration'} • From {data.senderName}
+            </p>
+            <h1 className="mt-1.5 font-serif text-2xl font-bold">
+              Who is opening this surprise?
+            </h1>
+            <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
+              Enter your name before unwrapping so <span className="font-semibold text-white">{data.senderName}</span>{' '}
+              knows who opened the card and sees your name if you reply in a group.
+            </p>
+          </div>
+
+          {checkinError && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+              {checkinError}
+            </div>
+          )}
+
+          <div className="text-left">
+            <label htmlFor="viewer-name-input" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              Your Name *
+            </label>
+            <input
+              id="viewer-name-input"
+              autoFocus
+              maxLength={120}
+              value={viewerNameDraft}
+              onChange={(e) => setViewerNameDraft(e.target.value)}
+              placeholder="e.g., Karthik, Divya, Rahul"
+              className="w-full rounded-xl border border-white/20 bg-black/45 px-4 py-3 text-sm text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={checkinBusy}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold text-slate-950 transition hover:opacity-95 disabled:opacity-60"
+            style={{ background: cfg.accent }}
+          >
+            {checkinBusy ? 'Opening...' : 'Continue to Surprise'}
+            {!checkinBusy && <ArrowRight className="h-4 w-4" />}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div
       className="relative flex min-h-[100dvh] w-full flex-col"
       style={{ background: cfg.bgGradient || cfg.bg }}
     >
       <div className="flex-1 w-full">
-        <GreetingExperiencePlayer greeting={data} fullScreen unlockedPassword={password} />
+        <GreetingExperiencePlayer
+          greeting={data}
+          fullScreen
+          unlockedPassword={password}
+          viewerName={viewerName}
+          onChangeViewerName={handleSwitchViewer}
+        />
       </div>
       <div className="relative z-20 py-4 px-4 text-center">
         <Link

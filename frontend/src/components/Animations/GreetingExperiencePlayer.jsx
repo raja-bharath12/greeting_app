@@ -27,6 +27,7 @@ import {
 } from '../../utils/themeUtils';
 import { playPopSound, playSparkleChime } from '../../utils/soundEffects';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useStopAudioOnLeave } from '../../hooks/useStopAudioOnLeave';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 import { resolveMediaUrl, wishoraApi } from '../../services/api';
 import { speakWithBrowserVoice } from '../../utils/voiceUtils';
@@ -62,6 +63,8 @@ export default function GreetingExperiencePlayer({
   allowReactions = true,
   showSafeZoneGuide = false,
   unlockedPassword = '',
+  viewerName = '',
+  onChangeViewerName = null,
 }) {
   const cfg = parseThemeConfig(greeting.themeConfigJson);
   const safePalette = getSafeTextPalette(cfg);
@@ -77,6 +80,7 @@ export default function GreetingExperiencePlayer({
   const [storyTab, setStoryTab] = useState('letter');
   const [secretUnlocked, setSecretUnlocked] = useState(false);
   const [reactions, setReactions] = useState(() => greeting.reactions || []);
+  const [responderName, setResponderName] = useState(() => viewerName || greeting.recipientName || '');
   const [replyText, setReplyText] = useState('');
   const [selectedEmoji, setSelectedEmoji] = useState('❤️');
   const [sendingReaction, setSendingReaction] = useState(false);
@@ -113,6 +117,12 @@ export default function GreetingExperiencePlayer({
   useEffect(() => {
     setReactions(greeting.reactions || []);
   }, [greeting.reactions]);
+
+  useEffect(() => {
+    if (viewerName) {
+      setResponderName(viewerName);
+    }
+  }, [viewerName]);
 
   useEffect(() => {
     setRevealed(autoStartReveal || greeting.experienceType === 'CLASSIC');
@@ -153,7 +163,7 @@ export default function GreetingExperiencePlayer({
     setActiveWordIdx(-1);
   };
 
-  useEffect(() => () => stopNarration(), []);
+  useStopAudioOnLeave(stopNarration);
 
   const speakMessage = () => {
     if (karaokePlaying) {
@@ -300,7 +310,7 @@ export default function GreetingExperiencePlayer({
     try {
       const saved = await wishoraApi.reactToGreeting(greeting.slug, {
         emoji,
-        reactorName: greeting.recipientName || 'Guest',
+        reactorName: responderName.trim() || viewerName || greeting.recipientName || 'Guest',
         replyMessage: replyText.trim() || null,
       });
       setReactions((prev) => [saved, ...prev]);
@@ -463,6 +473,30 @@ export default function GreetingExperiencePlayer({
               }}
             >
               {greeting.themeName}
+            </span>
+          )}
+          {viewerName && (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-medium border backdrop-blur-md"
+              style={{
+                borderColor: `${cfg.accent}55`,
+                background: lightBg ? 'rgba(255,255,255,0.75)' : 'rgba(0,0,0,0.45)',
+              }}
+            >
+              <span>Viewing as {viewerName}</span>
+              {onChangeViewerName && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChangeViewerName();
+                  }}
+                  className="underline opacity-85 hover:opacity-100"
+                  style={{ color: cfg.accent }}
+                >
+                  Switch
+                </button>
+              )}
             </span>
           )}
         </div>
@@ -861,6 +895,7 @@ export default function GreetingExperiencePlayer({
                 greeting={greeting}
                 safePalette={safePalette}
                 accent={cfg.accent}
+                defaultGuestName={viewerName}
               />
             )}
 
@@ -917,6 +952,25 @@ export default function GreetingExperiencePlayer({
                     ))}
                   </div>
                 </div>
+
+                {greeting.slug && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider opacity-75 shrink-0">
+                      Your Name
+                    </span>
+                    <input
+                      value={responderName}
+                      onChange={(e) => setResponderName(e.target.value)}
+                      maxLength={100}
+                      placeholder="Enter your name"
+                      className={`flex-1 rounded-xl border px-3 py-1.5 text-xs focus:outline-none ${
+                        lightBg
+                          ? 'border-slate-300 bg-white text-slate-900'
+                          : 'border-white/15 bg-white/10 text-white placeholder:text-slate-400'
+                      }`}
+                    />
+                  </div>
+                )}
 
                 <div className="flex gap-2">
                   <input

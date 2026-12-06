@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Calendar, CalendarPlus, Check, MapPin, Users } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { downloadCalendarIcs } from '../../utils/themeUtils';
@@ -10,14 +10,21 @@ export default function EventRsvpCard({
   greeting,
   safePalette,
   accent,
+  defaultGuestName = '',
 }) {
   const [rsvps, setRsvps] = useState(() => greeting.rsvps || []);
-  const [guestName, setGuestName] = useState(greeting.recipientName || '');
+  const [guestName, setGuestName] = useState(defaultGuestName || greeting.recipientName || '');
   const [attending, setAttending] = useState('YES');
   const [guestCount, setGuestCount] = useState(1);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedMsg, setSubmittedMsg] = useState('');
+
+  useEffect(() => {
+    if (defaultGuestName) {
+      setGuestName(defaultGuestName);
+    }
+  }, [defaultGuestName]);
 
   if (!eventConfig || (!eventConfig.rsvpEnabled && !eventConfig.venueName && !eventConfig.eventDate)) {
     return null;

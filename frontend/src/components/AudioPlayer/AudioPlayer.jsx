@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Play, Pause, Music, Waves } from 'lucide-react';
 import { resolveMediaUrl } from '../../services/api';
+import { useStopAudioOnLeave } from '../../hooks/useStopAudioOnLeave';
 
 const MOOD_SCALES = {
   romantic: [220.0, 277.18, 329.63, 415.3, 493.88, 415.3],
@@ -196,6 +197,27 @@ export default function AudioPlayer({
   }, [parsedStart, parsedClipDur, resolvedSrc]);
 
   useEffect(() => () => stopSynth(), []);
+
+  const stopAllPlayback = () => {
+    clearUnlockListeners();
+    setAutoplayBlocked(false);
+    stopSynth();
+    setSynthMode(false);
+    const el = audioRef.current;
+    if (el) {
+      try {
+        el.pause();
+      } catch {
+        // Ignore audio pause errors
+      }
+    }
+    setPlaying(false);
+  };
+
+  useStopAudioOnLeave(() => {
+    userPausedRef.current = true;
+    stopAllPlayback();
+  });
 
   const handleLoadedMetadata = () => {
     const el = audioRef.current;

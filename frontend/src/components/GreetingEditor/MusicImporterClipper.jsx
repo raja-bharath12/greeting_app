@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { resolveMediaUrl, wishoraApi } from '../../services/api';
+import { useStopAudioOnLeave } from '../../hooks/useStopAudioOnLeave';
 
 const BAR_COUNT = 72;
 const DURATION_PRESETS = [15, 30, 45, 60, 90, 120];
@@ -159,17 +160,13 @@ export default function MusicImporterClipper({
     };
   }, [resolvedCustomUrl]);
 
-  useEffect(() => () => {
-    if (previewAudioRef.current) {
-      previewAudioRef.current.pause();
-    }
-  }, []);
-
   const stopPreview = () => {
     const el = previewAudioRef.current;
     if (el) el.pause();
     setPlaying(false);
   };
+
+  useStopAudioOnLeave(stopPreview);
 
   const playClipFrom = (startPoint = clampedStartSec) => {
     const el = previewAudioRef.current;

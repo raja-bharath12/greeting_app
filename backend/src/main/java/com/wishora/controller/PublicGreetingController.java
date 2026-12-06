@@ -38,14 +38,22 @@ public class PublicGreetingController {
 
     @GetMapping("/{slug}")
     public PublicGreetingResponse view(@PathVariable String slug,
-                                       @RequestParam(required = false) String password) {
-        return greetingService.viewPublic(slug, password);
+                                       @RequestParam(required = false) String password,
+                                       @RequestParam(defaultValue = "true") boolean countOpen) {
+        return greetingService.viewPublic(slug, password, countOpen);
     }
 
     @PostMapping("/{slug}/unlock")
     public PublicGreetingResponse unlock(@PathVariable String slug,
-                                         @RequestBody UnlockGreetingRequest request) {
-        return greetingService.viewPublic(slug, request != null ? request.password() : null);
+                                         @RequestBody UnlockGreetingRequest request,
+                                         @RequestParam(defaultValue = "true") boolean countOpen) {
+        return greetingService.viewPublic(slug, request != null ? request.password() : null, countOpen);
+    }
+
+    @PostMapping("/{slug}/open")
+    public GreetingOpenDto recordOpen(@PathVariable String slug,
+                                      @Valid @RequestBody RecordGreetingOpenRequest request) {
+        return greetingService.recordOpen(slug, request);
     }
 
     @PostMapping("/{slug}/reactions")

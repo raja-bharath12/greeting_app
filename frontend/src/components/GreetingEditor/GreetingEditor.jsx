@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useStopAudioOnLeave } from '../../hooks/useStopAudioOnLeave';
 import { resolveMediaUrl, wishoraApi } from '../../services/api';
 import {
   LANGUAGES,
@@ -571,6 +572,8 @@ export default function GreetingEditor() {
     }
     setPreviewingVoice(false);
   };
+
+  useStopAudioOnLeave(stopVoicePreview);
 
   const handleToggleVoicePreview = async () => {
     if (previewingVoice) {

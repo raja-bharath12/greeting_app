@@ -15,6 +15,7 @@ export default function MyGreetingsPage() {
   const [recentLinks, setRecentLinks] = useState([]);
   const [copiedSlug, setCopiedSlug] = useState('');
   const [downloadGreeting, setDownloadGreeting] = useState(null);
+  const [expandedOpensId, setExpandedOpensId] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
@@ -316,26 +317,70 @@ export default function MyGreetingsPage() {
 
               <div className="mt-5 space-y-3 border-t border-slate-200 dark:border-white/10 pt-4">
                 {g.sharedLink && !g.blocked && (
-                  <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span className="inline-flex items-center gap-1">
-                      <Eye className="h-3.5 w-3.5 text-amber-400" /> {g.sharedLink.openCount} opens
-                    </span>
-                    {g.sharedLink.revoked ? (
-                      <span className="text-rose-400">Link Revoked</span>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => copyShareUrl(g.sharedLink.slug)}
-                          className="inline-flex items-center gap-1 text-slate-300 hover:text-amber-300"
-                          title="Copy share link"
-                        >
-                          {copiedSlug === g.sharedLink.slug ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                          {copiedSlug === g.sharedLink.slug ? 'Copied' : 'Copy'}
-                        </button>
-                        <Link to={`/g/${g.sharedLink.slug}`} target="_blank" className="inline-flex items-center gap-1 text-amber-400 hover:underline">
-                          /g/{g.sharedLink.slug} <ExternalLink className="h-3 w-3" />
-                        </Link>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedOpensId((prev) => (prev === g.id ? null : g.id))}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/10 px-2.5 py-1 font-medium text-amber-500 dark:text-amber-300 hover:bg-amber-400/20 transition"
+                        title="See who opened this link"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>{g.sharedLink.openCount} opens</span>
+                        <span className="text-[10px] opacity-80">
+                          • {expandedOpensId === g.id ? 'Hide viewers' : 'Who opened'}
+                        </span>
+                      </button>
+                      {g.sharedLink.revoked ? (
+                        <span className="text-rose-400">Link Revoked</span>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => copyShareUrl(g.sharedLink.slug)}
+                            className="inline-flex items-center gap-1 text-slate-300 hover:text-amber-300"
+                            title="Copy share link"
+                          >
+                            {copiedSlug === g.sharedLink.slug ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                            {copiedSlug === g.sharedLink.slug ? 'Copied' : 'Copy'}
+                          </button>
+                          <Link to={`/g/${g.sharedLink.slug}`} target="_blank" className="inline-flex items-center gap-1 text-amber-400 hover:underline">
+                            /g/{g.sharedLink.slug} <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+
+                    {expandedOpensId === g.id && (
+                      <div className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-2.5 text-xs space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-amber-500 dark:text-amber-300">
+                            Opened By ({Array.isArray(g.opens) ? g.opens.length : 0})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openInbox(g.id)}
+                            className="text-[11px] font-semibold text-amber-400 hover:underline"
+                          >
+                            Full Activity →
+                          </button>
+                        </div>
+                        {Array.isArray(g.opens) && g.opens.length > 0 ? (
+                          <div className="max-h-32 space-y-1 overflow-y-auto pr-1">
+                            {g.opens.map((o) => (
+                              <div key={o.id} className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                                <span className="font-semibold truncate">{o.viewerName}</span>
+                                <span className="shrink-0 text-[10px] text-slate-400">
+                                  {new Date(o.openedAt).toLocaleString()}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            No named viewers yet — viewers are recorded when they enter their name to unwrap your link.
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>

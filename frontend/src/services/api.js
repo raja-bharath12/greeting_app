@@ -92,10 +92,25 @@ export const wishoraApi = {
   generateVideo: (payload) => api.post('/api/videos/generate', payload).then((r) => r.data),
   getVideoJob: (jobUuid) => api.get(`/api/videos/jobs/${jobUuid}`).then((r) => r.data),
 
-  viewPublicGreeting: (slug, password) =>
-    api.get(`/api/public/greetings/${slug}`, { params: password ? { password } : {} }).then((r) => r.data),
-  unlockPublicGreeting: (slug, password) =>
-    api.post(`/api/public/greetings/${slug}/unlock`, { password }).then((r) => r.data),
+  viewPublicGreeting: (slug, password, options = {}) =>
+    api
+      .get(`/api/public/greetings/${slug}`, {
+        params: {
+          ...(password ? { password } : {}),
+          ...(options.countOpen === false ? { countOpen: false } : {}),
+        },
+      })
+      .then((r) => r.data),
+  unlockPublicGreeting: (slug, password, options = {}) =>
+    api
+      .post(
+        `/api/public/greetings/${slug}/unlock`,
+        { password },
+        { params: options.countOpen === false ? { countOpen: false } : {} }
+      )
+      .then((r) => r.data),
+  recordPublicOpen: (slug, payload) =>
+    api.post(`/api/public/greetings/${slug}/open`, payload).then((r) => r.data),
   downloadPublicGreetingFile: (slug, format, password = '') =>
     api.get(`/api/public/greetings/${slug}/download/${format}`, {
       responseType: 'blob',
@@ -117,8 +132,15 @@ export const wishoraApi = {
   deleteReminder: (id) => api.delete(`/api/reminders/${id}`).then((r) => r.data),
 
   getNotifications: () => api.get('/api/notifications').then((r) => r.data),
-  markNotificationsRead: (greetingId = null) =>
-    api.post('/api/notifications/mark-read', greetingId ? { greetingId } : {}).then((r) => r.data),
+  markNotificationsRead: (payload = null) => {
+    const body =
+      payload && typeof payload === 'object'
+        ? payload
+        : payload
+        ? { greetingId: payload }
+        : {};
+    return api.post('/api/notifications/mark-read', body).then((r) => r.data);
+  },
 
   adminOverview: () => api.get('/api/admin/overview').then((r) => r.data),
   adminUsers: (params = {}) => api.get('/api/admin/users', { params }).then((r) => r.data),

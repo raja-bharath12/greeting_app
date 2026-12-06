@@ -20,7 +20,7 @@ public interface GreetingRsvpRepository extends JpaRepository<GreetingRsvp, Long
             """)
     List<GreetingRsvp> findAllForOwnerOrderByCreatedAtDesc(@Param("userId") Long userId);
 
-    @Query("SELECT COUNT(r) FROM GreetingRsvp r WHERE r.greeting.user.id = :userId AND r.seenBySender = false")
+    @Query("SELECT COUNT(r) FROM GreetingRsvp r WHERE r.greeting.user.id = :userId AND (r.seenBySender IS NULL OR r.seenBySender = false)")
     long countUnreadForOwner(@Param("userId") Long userId);
 
     @Modifying
@@ -45,4 +45,16 @@ public interface GreetingRsvpRepository extends JpaRepository<GreetingRsvp, Long
             AND (r.seenBySender IS NULL OR r.seenBySender = false)
             """)
     int markAllReadForOwnerAndGreeting(@Param("userId") Long userId, @Param("greetingId") Long greetingId);
+
+    @Modifying
+    @Query("""
+            UPDATE GreetingRsvp r
+            SET r.seenBySender = true
+            WHERE r.id = :id
+            AND r.greeting.id IN (
+                SELECT g.id FROM Greeting g WHERE g.user.id = :userId
+            )
+            AND (r.seenBySender IS NULL OR r.seenBySender = false)
+            """)
+    int markOneReadForOwner(@Param("userId") Long userId, @Param("id") Long id);
 }

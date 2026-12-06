@@ -40,6 +40,7 @@ public class NotificationController {
             @RequestBody(required = false) MarkNotificationsReadRequest req
     ) {
         Long greetingId = req != null ? req.greetingId() : null;
-        return notificationService.markAsRead(principal, greetingId);
+        String eventId = req != null ? req.eventId() : null;
+        return notificationService.markAsRead(principal, greetingId, eventId);
     }
 }

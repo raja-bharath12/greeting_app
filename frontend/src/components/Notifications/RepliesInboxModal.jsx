@@ -4,6 +4,7 @@ import {
   Bell,
   CheckCheck,
   ExternalLink,
+  Eye,
   Filter,
   MessageCircleHeart,
   Radio,
@@ -42,6 +43,8 @@ export default function NotificationCenter() {
     openInbox,
     closeInbox,
     markAllRead,
+    markItemRead,
+    justOpenedEventIds = [],
     toastNotification,
     dismissToast,
   } = useNotifications();
@@ -65,6 +68,10 @@ export default function NotificationCenter() {
   );
   const rsvpCount = useMemo(
     () => scopedItems.filter((i) => i.type === 'RSVP').length,
+    [scopedItems]
+  );
+  const openCount = useMemo(
+    () => scopedItems.filter((i) => i.type === 'OPEN').length,
     [scopedItems]
   );
   const scopedUnreadCount = useMemo(
@@ -96,7 +103,11 @@ export default function NotificationCenter() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-                  {toastNotification.type === 'RSVP' ? 'Live RSVP Update' : 'Live Reaction'}
+                  {toastNotification.type === 'RSVP'
+                    ? 'Live RSVP Update'
+                    : toastNotification.type === 'OPEN'
+                    ? 'Link Opened'
+                    : 'Live Reaction'}
                 </p>
                 <button
                   type="button"
@@ -194,6 +205,7 @@ export default function NotificationCenter() {
                   { key: 'ALL', label: `All (${scopedItems.length})` },
                   { key: 'REACTION', label: `Reactions & Notes (${reactionCount})` },
                   { key: 'RSVP', label: `RSVPs (${rsvpCount})` },
+                  { key: 'OPEN', label: `Opens (${openCount})` },
                 ].map((t) => (
                   <button
                     key={t.key}
@@ -235,24 +247,31 @@ export default function NotificationCenter() {
                   <MessageCircleHeart className="mx-auto h-9 w-9 text-amber-400/70" />
                   <p className="mt-3 text-sm font-semibold">No replies here yet</p>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    When someone reacts, writes a thank-you note, or sends an RSVP on your card, it will arrive here in real time.
+                    When someone opens your card, reacts, writes a thank-you note, or sends an RSVP, it will arrive here in real time.
                   </p>
                 </div>
               ) : (
                 filteredItems.map((item) => {
                   const isRsvp = item.type === 'RSVP';
+                  const isOpen = item.type === 'OPEN';
+                  const isHighlighted = !item.seenBySender || justOpenedEventIds.includes(item.eventId);
                   return (
                     <div
                       key={item.eventId}
+                      onClick={() => {
+                        if (!item.seenBySender) {
+                          markItemRead(item.eventId);
+                        }
+                      }}
                       className={`rounded-2xl border p-4 transition ${
-                        !item.seenBySender
+                        isHighlighted
                           ? 'border-amber-400/50 bg-amber-400/10'
                           : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03]'
                       }`}
                     >
                       <div className="flex items-start gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white dark:bg-white/10 text-xl shadow-sm">
-                          {item.emoji || (isRsvp ? '✅' : '❤️')}
+                          {item.emoji || (isRsvp ? '✅' : isOpen ? '👀' : '❤️')}
                         </div>
 
                         <div className="min-w-0 flex-1">
@@ -265,6 +284,8 @@ export default function NotificationCenter() {
                                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                   isRsvp
                                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                    : isOpen
+                                    ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
                                     : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
                                 }`}
                               >
@@ -273,6 +294,11 @@ export default function NotificationCenter() {
                                     <Users className="h-3 w-3" />
                                     RSVP · {item.attending} ({item.guestCount || 1})
                                   </>
+                                ) : isOpen ? (
+                                  <>
+                                    <Eye className="h-3 w-3" />
+                                    Opened Link
+                                  </>
                                 ) : (
                                   <>
                                     <MessageCircleHeart className="h-3 w-3" />
@@ -280,7 +306,7 @@ export default function NotificationCenter() {
                                   </>
                                 )}
                               </span>
-                              {!item.seenBySender && (
+                              {isHighlighted && (
                                 <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-950">
                                   New
                                 </span>
@@ -300,6 +326,10 @@ export default function NotificationCenter() {
                           {item.message ? (
                             <p className="mt-2.5 whitespace-pre-wrap break-words rounded-xl border border-slate-200/70 dark:border-white/10 bg-white/80 dark:bg-black/20 px-3 py-2 text-sm leading-relaxed">
                               {item.message}
+                            </p>
+                          ) : isOpen ? (
+                            <p className="mt-1.5 text-xs italic text-slate-500 dark:text-slate-400">
+                              Entered their name and opened your shared greeting link.
                             </p>
                           ) : (
                             <p className="mt-1.5 text-xs italic text-slate-500 dark:text-slate-400">

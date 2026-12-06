@@ -33,6 +33,7 @@ public class GreetingService {
     private final GreetingMediaRepository mediaRepository;
     private final GreetingReactionRepository reactionRepository;
     private final GreetingRsvpRepository rsvpRepository;
+    private final GreetingViewLogRepository viewLogRepository;
     private final OccasionRepository occasionRepository;
     private final ThemeRepository themeRepository;
     private final MusicTrackRepository musicRepository;
@@ -52,6 +53,7 @@ public class GreetingService {
             GreetingMediaRepository mediaRepository,
             GreetingReactionRepository reactionRepository,
             GreetingRsvpRepository rsvpRepository,
+            GreetingViewLogRepository viewLogRepository,
             OccasionRepository occasionRepository,
             ThemeRepository themeRepository,
             MusicTrackRepository musicRepository,
@@ -70,6 +72,7 @@ public class GreetingService {
         this.mediaRepository = mediaRepository;
         this.reactionRepository = reactionRepository;
         this.rsvpRepository = rsvpRepository;
+        this.viewLogRepository = viewLogRepository;
         this.occasionRepository = occasionRepository;
         this.themeRepository = themeRepository;
         this.musicRepository = musicRepository;
@@ -319,6 +322,7 @@ public class GreetingService {
         });
 
         paymentRepository.clearGreetingReference(greetingId);
+        viewLogRepository.deleteByGreetingId(greetingId);
         rsvpRepository.deleteByGreetingId(greetingId);
         reactionRepository.deleteByGreetingId(greetingId);
         mediaRepository.deleteByGreetingId(greetingId);
@@ -392,6 +396,54 @@ public class GreetingService {
         return toRsvpDto(rsvp);
     }
 
+    @Transactional
+    public GreetingOpenDto recordOpen(String slug, RecordGreetingOpenRequest req) {
+        SharedLink link = sharedLinkRepository.findBySlug(slug)
+                .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
+        if (isBlockedForPublic(link.getGreeting())) {
+            throw new BadRequestException("This greeting has been blocked by an administrator for platform safety.");
+        }
+        if (Boolean.TRUE.equals(link.getRevoked())) {
+            throw new BadRequestException("This greeting link has been revoked by the sender.");
+        }
+        if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
+            purgeGreetingNow(link.getGreeting().getId());
+            throw new BadRequestException("This greeting link has expired and its data has been deleted.");
+        }
+
+        Greeting g = link.getGreeting();
+        boolean passwordRequired = link.getPasswordHash() != null && !link.getPasswordHash().isBlank();
+        if (passwordRequired && (req.password() == null || !passwordEncoder.matches(req.password(), link.getPasswordHash()))) {
+            throw new UnauthorizedException("Please unlock this greeting with its passcode first.");
+        }
+        if (g.getScheduledAt() != null && g.getScheduledAt().isAfter(Instant.now())) {
+            throw new BadRequestException("This greeting is scheduled to unlock later.");
+        }
+
+        String rawName = req.viewerName() != null ? req.viewerName().trim() : "";
+        if (rawName.isEmpty()) {
+            throw new BadRequestException("Please enter your name before opening.");
+        }
+        String safeName = rawName.length() > 120 ? rawName.substring(0, 120) : rawName;
+
+        GreetingViewLog logEntry = new GreetingViewLog();
+        logEntry.setGreeting(g);
+        logEntry.setViewerName(safeName);
+        logEntry.setSeenBySender(false);
+        logEntry = viewLogRepository.save(logEntry);
+
+        long currentCount = link.getOpenCount() != null ? link.getOpenCount() : 0L;
+        link.setOpenCount(currentCount + 1);
+        if (link.getFirstOpenedAt() == null) {
+            link.setFirstOpenedAt(logEntry.getOpenedAt());
+        }
+        link.setLastOpenedAt(logEntry.getOpenedAt());
+        sharedLinkRepository.save(link);
+
+        notificationService.publishOpen(g, link.getSlug(), logEntry);
+        return toOpenDto(logEntry);
+    }
+
     @Transactional(readOnly = true)
     public PublicGreetingResponse peekMetadata(String slug) {
         SharedLink link = sharedLinkRepository.findBySlug(slug)
@@ -423,6 +475,11 @@ public class GreetingService {
 
     @Transactional
     public PublicGreetingResponse viewPublic(String slug, String password) {
+        return viewPublic(slug, password, true);
+    }
+
+    @Transactional
+    public PublicGreetingResponse viewPublic(String slug, String password, boolean countOpen) {
         SharedLink link = sharedLinkRepository.findBySlug(slug)
                 .orElseThrow(() -> new ResourceNotFoundException("This greeting link does not exist."));
         if (isBlockedForPublic(link.getGreeting())) {
@@ -467,12 +524,15 @@ public class GreetingService {
             );
         }
 
-        link.setOpenCount(link.getOpenCount() + 1);
-        if (link.getFirstOpenedAt() == null) {
-            link.setFirstOpenedAt(Instant.now());
+        if (countOpen) {
+            long currentCount = link.getOpenCount() != null ? link.getOpenCount() : 0L;
+            link.setOpenCount(currentCount + 1);
+            if (link.getFirstOpenedAt() == null) {
+                link.setFirstOpenedAt(Instant.now());
+            }
+            link.setLastOpenedAt(Instant.now());
+            sharedLinkRepository.save(link);
         }
-        link.setLastOpenedAt(Instant.now());
-        sharedLinkRepository.save(link);
 
         List<MediaItemDto> media = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId()).stream()
                 .map(this::toMediaDto)
@@ -485,6 +545,9 @@ public class GreetingService {
                 .toList();
         List<GreetingRsvpDto> rsvps = rsvpRepository.findByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
                 .map(this::toRsvpDto)
+                .toList();
+        List<GreetingOpenDto> opens = viewLogRepository.findByGreetingIdOrderByOpenedAtDesc(g.getId()).stream()
+                .map(this::toOpenDto)
                 .toList();
 
         return new PublicGreetingResponse(
@@ -666,6 +729,10 @@ public class GreetingService {
         return new GreetingRsvpDto(r.getId(), r.getGuestName(), r.getAttending(), r.getGuestCount(), r.getNote(), r.getCreatedAt());
     }
 
+    private GreetingOpenDto toOpenDto(GreetingViewLog v) {
+        return new GreetingOpenDto(v.getId(), v.getViewerName(), v.getOpenedAt());
+    }
+
     public GreetingDto toDto(Greeting g) {
         List<MediaItemDto> media = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId()).stream()
                 .map(this::toMediaDto)
@@ -694,6 +761,9 @@ public class GreetingService {
                 .toList();
         List<GreetingRsvpDto> rsvps = rsvpRepository.findByGreetingIdOrderByCreatedAtDesc(g.getId()).stream()
                 .map(this::toRsvpDto)
+                .toList();
+        List<GreetingOpenDto> opens = viewLogRepository.findByGreetingIdOrderByOpenedAtDesc(g.getId()).stream()
+                .map(this::toOpenDto)
                 .toList();
 
         return new GreetingDto(
@@ -745,7 +815,8 @@ public class GreetingService {
                 g.getMusicDurationSec(),
                 g.isBlocked(),
                 g.getBlockedReason(),
-                g.getBlockedAt()
+                g.getBlockedAt(),
+                opens
         );
     }
 }
