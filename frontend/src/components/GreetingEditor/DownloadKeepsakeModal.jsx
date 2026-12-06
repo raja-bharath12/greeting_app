@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Download,
   FileCode2,
@@ -166,14 +167,23 @@ export default function DownloadKeepsakeModal({
     }
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm overflow-y-auto"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget && !busyFormat) {
+          onClose?.();
+        }
+      }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="download-keepsake-title"
     >
-      <div className="relative my-auto w-full max-w-lg rounded-3xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#151122] p-5 sm:p-6 text-slate-900 dark:text-slate-100 shadow-2xl space-y-4">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative my-auto w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#151122] p-5 sm:p-6 text-slate-900 dark:text-slate-100 shadow-2xl space-y-4"
+      >
         <button
           type="button"
           onClick={onClose}
@@ -248,4 +258,6 @@ export default function DownloadKeepsakeModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

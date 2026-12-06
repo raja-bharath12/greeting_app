@@ -479,7 +479,10 @@ export default function GreetingExperiencePlayer({
               </button>
               <button
                 type="button"
-                onClick={() => setDownloadOpen(true)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDownloadOpen(true);
+                }}
                 className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full border border-white/20 bg-black/45 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md hover:scale-105 transition"
               >
                 <Download className="h-3.5 w-3.5" style={{ color: cfg.accent }} /> Download Offline
