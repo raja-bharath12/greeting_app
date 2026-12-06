@@ -288,8 +288,16 @@ export default function AuthPage() {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
   // Google sign-in modal state
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname);
   const [googleModalOpen, setGoogleModalOpen] = useState(false);
-  const [authConfig, setAuthConfig] = useState({ firebaseEnabled: false, googleDevEnabled: true });
+  const [authConfig, setAuthConfig] = useState({
+    loaded: false,
+    firebaseEnabled: isFirebaseConfigured && !isLocalHost,
+    googleDevEnabled: isLocalHost,
+    environment: isLocalHost ? 'development' : 'production',
+  });
 
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
@@ -309,10 +317,27 @@ export default function AuthPage() {
   }, [user, navigate, redirectTo]);
 
   useEffect(() => {
-    wishoraApi
-      .getAuthConfig()
-      .then((cfg) => setAuthConfig(cfg))
-      .catch(() => {});
+    let active = true;
+    let retryTimer = null;
+    const loadAuthConfig = (attempt = 0) => {
+      wishoraApi
+        .getAuthConfig()
+        .then((cfg) => {
+          if (active) {
+            setAuthConfig({ ...cfg, loaded: true });
+          }
+        })
+        .catch(() => {
+          if (active && attempt < 2) {
+            retryTimer = setTimeout(() => loadAuthConfig(attempt + 1), 3000);
+          }
+        });
+    };
+    loadAuthConfig();
+    return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, []);
 
   const activePassword = isForgot ? newPassword : password;
@@ -420,7 +445,22 @@ export default function AuthPage() {
     setError('');
     setInfoMessage('');
 
-    if (isFirebaseConfigured && authConfig.firebaseEnabled) {
+    let effectiveConfig = authConfig;
+    if (!(isFirebaseConfigured && effectiveConfig.firebaseEnabled) && !effectiveConfig.loaded) {
+      setBusy(true);
+      try {
+        const fresh = await wishoraApi.getAuthConfig();
+        effectiveConfig = { ...fresh, loaded: true };
+        setAuthConfig(effectiveConfig);
+      } catch {
+        setBusy(false);
+        setError('Could not reach authentication server. Please retry in a moment.');
+        return;
+      }
+      setBusy(false);
+    }
+
+    if (isFirebaseConfigured && effectiveConfig.firebaseEnabled) {
       setBusy(true);
       try {
         const cred = await signInWithGooglePopup();
@@ -433,14 +473,16 @@ export default function AuthPage() {
           setInfoMessage('Google sign-in was cancelled.');
         } else if (
           (code === 'auth/operation-not-allowed' || code === 'auth/unauthorized-domain') &&
-          authConfig.googleDevEnabled
+          effectiveConfig.googleDevEnabled
         ) {
           setError(
             'Enable Google Sign-In & add localhost under Firebase Authentication → Settings, or choose a development account below.'
           );
           setGoogleModalOpen(true);
+        } else if (err?.response) {
+          setError(extractApiError(err, 'Google sign-in failed. Please try again.'));
         } else {
-          setError(err?.message || extractApiError(err, 'Google sign-in failed. Please try again.'));
+          setError(err?.message || 'Google sign-in failed. Please try again.');
         }
       } finally {
         setBusy(false);
@@ -448,7 +490,12 @@ export default function AuthPage() {
       return;
     }
 
-    setGoogleModalOpen(true);
+    if (effectiveConfig.googleDevEnabled) {
+      setGoogleModalOpen(true);
+      return;
+    }
+
+    setError('Google sign-in is currently unavailable. Please sign in with email and password.');
   };
 
   const handleGoogleAccountSelect = async (account) => {
@@ -957,7 +1004,7 @@ export default function AuthPage() {
       </div>
 
       <AnimatePresence>
-        {googleModalOpen && (
+        {googleModalOpen && authConfig.googleDevEnabled && (
           <GoogleChooserModal
             open={googleModalOpen}
             onClose={() => {
