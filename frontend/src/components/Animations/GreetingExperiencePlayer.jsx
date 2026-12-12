@@ -402,13 +402,41 @@ export default function GreetingExperiencePlayer({
         perspective: 1100,
       }}
     >
-      {/* Layer 0: Far Parallax Backdrop Pattern & Smart Safe-Zone Scrim */}
+      {/* Layer 0: Far Parallax Backdrop Pattern, Full-Page Photo & Smart Safe-Zone Scrim */}
       <motion.div
         style={{ x: layerBgX, y: layerBgY }}
         className="pointer-events-none absolute -inset-4 will-change-transform"
       >
-        <OccasionMotifOverlay cfg={cfg} />
-        <div className="absolute inset-0" style={{ background: safePalette.scrimOverlay }} />
+        {cfg.fullPagePhotoUrl ? (
+          <div className="absolute inset-0 overflow-hidden">
+            <img
+              src={resolveMediaUrl(cfg.fullPagePhotoUrl)}
+              alt="Full-page memory backdrop"
+              className={`h-full w-full ${
+                cfg.fullPagePhotoFit === 'contain'
+                  ? 'object-contain'
+                  : cfg.fullPagePhotoFit === 'fill'
+                  ? 'object-fill'
+                  : 'object-cover'
+              }`}
+              style={{
+                objectPosition: `${cfg.fullPagePhotoPosX ?? 50}% ${cfg.fullPagePhotoPosY ?? 50}%`,
+                transform: `scale(${cfg.fullPagePhotoScale ?? 1})`,
+                transformOrigin: `${cfg.fullPagePhotoPosX ?? 50}% ${cfg.fullPagePhotoPosY ?? 50}%`,
+                filter: PHOTO_FILTERS.find((f) => f.id === cfg.fullPagePhotoFilter)?.css || 'none',
+              }}
+            />
+            <div
+              className="absolute inset-0"
+              style={{ background: `rgba(8, 6, 14, ${cfg.fullPagePhotoOverlay ?? 0.45})` }}
+            />
+          </div>
+        ) : (
+          <>
+            <OccasionMotifOverlay cfg={cfg} />
+            <div className="absolute inset-0" style={{ background: safePalette.scrimOverlay }} />
+          </>
+        )}
       </motion.div>
 
       {/* Layer 1: Mid Parallax 3D WebGL Scene + Ambient Particles */}
@@ -692,7 +720,7 @@ export default function GreetingExperiencePlayer({
                     }`}
                   >
                     <img
-                      src={activePhoto.mediaUrl}
+                      src={resolveMediaUrl(activePhoto.mediaUrl)}
                       alt={activePhoto.caption || 'Memory'}
                       className="h-full w-full object-cover transition duration-500"
                       style={{ filter: photoFilterCss }}

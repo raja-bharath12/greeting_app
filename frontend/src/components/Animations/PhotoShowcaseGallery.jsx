@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, X, Sparkles, Maximize2, Film } from 'lucide-react';
 import { PHOTO_FILTERS } from '../../utils/themeUtils';
+import { resolveMediaUrl } from '../../services/api';
 
 const SPEED_DURATIONS = {
   gentle: 1.45,
@@ -140,7 +141,7 @@ function PhotoMotionTile({
         }`}
       >
         <img
-          src={photo.mediaUrl}
+          src={resolveMediaUrl(photo.mediaUrl)}
           alt={photo.caption || `Memory ${idx + 1}`}
           loading="lazy"
           className={`h-full w-full object-cover transition-transform duration-700 ${
@@ -352,6 +353,26 @@ export default function PhotoShowcaseGallery({
           </div>
         );
 
+      case 'full-page-stage':
+        return (
+          <div className="space-y-5">
+            {photos.map((photo, idx) => (
+              <PhotoMotionTile
+                key={photo.id || idx}
+                photo={photo}
+                idx={idx}
+                cfg={cfg}
+                speedMult={speedMult}
+                reducedMotion={reducedMotion}
+                layoutMode={layoutMode}
+                frameClass="w-full rounded-3xl border border-white/20 bg-black/30 shadow-2xl overflow-hidden"
+                imageHeightClass={compact ? 'aspect-[16/10]' : 'aspect-[4/3] sm:aspect-[16/10]'}
+                onOpenLightbox={setLightboxIdx}
+              />
+            ))}
+          </div>
+        );
+
       case 'polaroid-scatter':
       default:
         return (
@@ -437,7 +458,7 @@ export default function PhotoShowcaseGallery({
 
               <div className="relative overflow-hidden rounded-2xl border border-white/20 bg-black">
                 <img
-                  src={photos[lightboxIdx].mediaUrl}
+                  src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
                   alt={photos[lightboxIdx].caption || `Memory ${lightboxIdx + 1}`}
                   className="mx-auto max-h-[72dvh] w-auto object-contain"
                   style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}

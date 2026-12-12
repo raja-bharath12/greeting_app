@@ -21,9 +21,20 @@ export function parseThemeConfig(configJson) {
     photoLayout: 'polaroid-scatter',
     photoMotion: 'fade-rise',
     photoMotionSpeed: 'normal',
+    fullPagePhotoUrl: '',
+    fullPagePhotoFit: 'cover',
+    fullPagePhotoPosX: 50,
+    fullPagePhotoPosY: 50,
+    fullPagePhotoScale: 1,
+    fullPagePhotoOverlay: 0.45,
+    fullPagePhotoFilter: 'none',
   };
   try {
     const parsed = typeof configJson === 'string' ? JSON.parse(configJson) : configJson || {};
+    const clampNum = (val, min, max, fallback) => {
+      const n = Number(val);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
     return {
       ...defaults,
       ...parsed,
@@ -48,6 +59,13 @@ export function parseThemeConfig(configJson) {
       photoLayout: parsed.photoLayout || defaults.photoLayout,
       photoMotion: parsed.photoMotion || defaults.photoMotion,
       photoMotionSpeed: parsed.photoMotionSpeed || defaults.photoMotionSpeed,
+      fullPagePhotoUrl: parsed.fullPagePhotoUrl || defaults.fullPagePhotoUrl,
+      fullPagePhotoFit: parsed.fullPagePhotoFit || defaults.fullPagePhotoFit,
+      fullPagePhotoPosX: clampNum(parsed.fullPagePhotoPosX, 0, 100, defaults.fullPagePhotoPosX),
+      fullPagePhotoPosY: clampNum(parsed.fullPagePhotoPosY, 0, 100, defaults.fullPagePhotoPosY),
+      fullPagePhotoScale: clampNum(parsed.fullPagePhotoScale, 1, 2.5, defaults.fullPagePhotoScale),
+      fullPagePhotoOverlay: clampNum(parsed.fullPagePhotoOverlay, 0.05, 0.85, defaults.fullPagePhotoOverlay),
+      fullPagePhotoFilter: parsed.fullPagePhotoFilter || defaults.fullPagePhotoFilter,
     };
   } catch {
     return defaults;
@@ -359,6 +377,7 @@ export const PHOTO_LAYOUT_THEMES = [
   { id: 'filmstrip-reel', label: '35mm Filmstrip', desc: 'Swipeable perforated cinema strip for memory reels' },
   { id: 'arch-gallery', label: 'Royal Palace Arches', desc: 'Arched heritage portraits accented with theme glow' },
   { id: 'timeline-zig', label: 'Memory Path Timeline', desc: 'Alternating journey connected by a glowing spine' },
+  { id: 'full-page-stage', label: 'Full-Page Showcase', desc: 'Occupy the full screen edge-to-edge with each photo' },
   { id: 'carousel-classic', label: 'Single Focus Deck', desc: 'Classic compact swipe deck inside the main stage' },
 ];
 
