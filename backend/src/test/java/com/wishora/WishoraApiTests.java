@@ -206,10 +206,12 @@ class WishoraApiTests {
 
         String token = objectMapper.readTree(login.getResponse().getContentAsString()).get("token").asText();
 
+        String upcomingDate = java.time.LocalDate.now().plusDays(2).toString();
+
         mockMvc.perform(post("/api/reminders")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"personName\":\"Amma\",\"relationship\":\"Mother\",\"occasionName\":\"Birthday\",\"celebrationDate\":\"2026-12-06\",\"remindDaysBefore\":5,\"notes\":\"Order jasmine flowers\"}"))
+                        .content("{\"personName\":\"Amma\",\"relationship\":\"Mother\",\"occasionName\":\"Birthday\",\"celebrationDate\":\"" + upcomingDate + "\",\"remindDaysBefore\":5,\"notes\":\"Order jasmine flowers\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.personName").value("Amma"))
                 .andExpect(jsonPath("$.reminderActive").value(true));
@@ -706,6 +708,45 @@ class WishoraApiTests {
                         .content("{\"greetingId\":" + greetingId + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.unreadCount").value(0));
+    }
+
+    @Test
+    void videoCardUploadAndBackgroundAssetsPersistThroughPublish() throws Exception {
+        MockMultipartFile movFile = new MockMultipartFile(
+                "file", "memory-clip.mov", "video/quicktime", "quicktime-clip-bytes".getBytes()
+        );
+        MvcResult uploadRes = mockMvc.perform(multipart("/api/media/upload")
+                        .file(movFile)
+                        .param("folder", "media-videos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value(containsString("/api/media/files/media-videos/")))
+                .andReturn();
+        String videoUrl = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("url").asText();
+
+        String createBody = """
+                {
+                  "occasionId": 1,
+                  "themeId": 1,
+                  "recipientName": "Rohan",
+                  "senderName": "Karan",
+                  "message": "Cheers to our favorite memories!",
+                  "customThemeConfigJson": "{\\"bgMode\\":\\"video\\",\\"fullPageVideoUrl\\":\\"%s\\"}",
+                  "media": [
+                    {
+                      "mediaType": "VIDEO",
+                      "mediaUrl": "%s",
+                      "sortOrder": 0
+                    }
+                  ]
+                }
+                """.formatted(videoUrl, videoUrl);
+
+        mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.media[0].mediaType").value("VIDEO"))
+                .andExpect(jsonPath("$.media[0].mediaUrl").value(videoUrl));
     }
 
     private String buildMediaJson(int count) {

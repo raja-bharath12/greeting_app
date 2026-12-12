@@ -681,11 +681,52 @@ export default function GreetingEditor() {
     });
   };
 
-  const uploadSinglePhoto = async (file, sortOrder = 0, existingMeta = {}) => {
-    try {
-      const asset = await wishoraApi.uploadMedia(file, 'photos');
+  const appendPhotoItem = (uploadedItem, { makeFullPage = false } = {}) => {
+    updateDraft((prev) => {
+      const nextMedia = [...prev.media, { ...uploadedItem, sortOrder: prev.media.length }];
+      if (!makeFullPage) {
+        return { ...prev, media: nextMedia };
+      }
+      const prevCfg = parseThemeConfig(prev.customThemeConfigJson || prev.themeConfigJson);
+      const nextCfg = {
+        ...prevCfg,
+        bgMode: uploadedItem.mediaType === 'VIDEO' ? 'video' : 'photo',
+        ...(uploadedItem.mediaType === 'VIDEO'
+          ? {
+              fullPageVideoUrl: uploadedItem.mediaUrl,
+              fullPageVideoPosX: 50,
+              fullPageVideoPosY: 50,
+              fullPageVideoScale: 1,
+            }
+          : {
+              bgPhotoStyle: 'single',
+              fullPagePhotoUrl: uploadedItem.mediaUrl,
+              bgPhotoUrls: [uploadedItem.mediaUrl],
+              fullPagePhotoFilter: uploadedItem.filterPreset || 'none',
+              fullPagePhotoPosX: 50,
+              fullPagePhotoPosY: 50,
+              fullPagePhotoScale: 1,
+            }),
+      };
       return {
-        mediaType: 'PHOTO',
+        ...prev,
+        media: nextMedia,
+        customThemeConfigJson: JSON.stringify(nextCfg),
+      };
+    }, { step: 5 });
+  };
+
+  const isVideoFile = (file) =>
+    Boolean(file?.type?.startsWith('video/')) || /\.(mp4|mov|webm|m4v|3gp|avi)$/i.test(file?.name || '');
+
+  const uploadSinglePhoto = async (file, sortOrder = 0, existingMeta = {}) => {
+    const isVideo = isVideoFile(file);
+    const folder = isVideo ? 'media-videos' : 'photos';
+    const mediaType = isVideo ? 'VIDEO' : 'PHOTO';
+    try {
+      const asset = await wishoraApi.uploadMedia(file, folder);
+      return {
+        mediaType,
         mediaUrl: asset.url,
         storageKey: asset.key,
         caption: existingMeta.caption || '',
@@ -699,7 +740,7 @@ export default function GreetingEditor() {
     } catch {
       const localUrl = URL.createObjectURL(file);
       return {
-        mediaType: 'PHOTO',
+        mediaType,
         mediaUrl: localUrl,
         caption: existingMeta.caption || '',
         sortOrder,
@@ -710,27 +751,49 @@ export default function GreetingEditor() {
     }
   };
 
-  const appendPhotoItem = (uploadedItem, { makeFullPage = false } = {}) => {
-    updateDraft((prev) => {
-      const nextMedia = [...prev.media, { ...uploadedItem, sortOrder: prev.media.length }];
-      if (!makeFullPage) {
-        return { ...prev, media: nextMedia };
+  const handleUploadBackgroundMedia = async (files, kind = 'PHOTO') => {
+    if (!files?.length) return;
+    setUploading(true);
+    setErrorMsg('');
+    try {
+      const uploadedItems = [];
+      for (const file of files) {
+        const uploaded = await uploadSinglePhoto(file, draft.media.length + uploadedItems.length);
+        uploadedItems.push(uploaded);
       }
-      const prevCfg = parseThemeConfig(prev.customThemeConfigJson || prev.themeConfigJson);
-      const nextCfg = {
-        ...prevCfg,
-        fullPagePhotoUrl: uploadedItem.mediaUrl,
-        fullPagePhotoFilter: uploadedItem.filterPreset || 'none',
-        fullPagePhotoPosX: 50,
-        fullPagePhotoPosY: 50,
-        fullPagePhotoScale: 1,
-      };
-      return {
-        ...prev,
-        media: nextMedia,
-        customThemeConfigJson: JSON.stringify(nextCfg),
-      };
-    }, { step: 5 });
+      updateDraft((prev) => {
+        const remaining = Math.max(0, MAX_PHOTOS_PER_GREETING - prev.media.length);
+        const cardsToAdd = uploadedItems.slice(0, remaining);
+        const nextMedia = [...prev.media, ...cardsToAdd.map((item, idx) => ({ ...item, sortOrder: prev.media.length + idx }))];
+        const prevCfg = parseThemeConfig(prev.customThemeConfigJson || prev.themeConfigJson);
+        if (kind === 'VIDEO') {
+          const vid = uploadedItems[0];
+          const nextCfg = {
+            ...prevCfg,
+            bgMode: 'video',
+            fullPageVideoUrl: vid.mediaUrl,
+          };
+          return { ...prev, media: nextMedia, customThemeConfigJson: JSON.stringify(nextCfg) };
+        }
+        const urls = uploadedItems.map((u) => u.mediaUrl);
+        const existingUrls = Array.isArray(prevCfg.bgPhotoUrls) ? prevCfg.bgPhotoUrls : [];
+        const mergedUrls = Array.from(new Set([...existingUrls, ...urls]));
+        const nextStyle =
+          uploadedItems.length > 1 && prevCfg.bgPhotoStyle === 'single'
+            ? 'collage'
+            : prevCfg.bgPhotoStyle || (mergedUrls.length > 1 ? 'collage' : 'single');
+        const nextCfg = {
+          ...prevCfg,
+          bgMode: 'photo',
+          bgPhotoStyle: nextStyle,
+          bgPhotoUrls: nextStyle === 'single' ? [urls[0]] : mergedUrls,
+          fullPagePhotoUrl: urls[0] || prevCfg.fullPagePhotoUrl || '',
+        };
+        return { ...prev, media: nextMedia, customThemeConfigJson: JSON.stringify(nextCfg) };
+      }, { step: 5 });
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handlePhotoUpload = async (e) => {
@@ -740,16 +803,16 @@ export default function GreetingEditor() {
 
     const remainingSlots = MAX_PHOTOS_PER_GREETING - draft.media.length;
     if (remainingSlots <= 0) {
-      setErrorMsg(`Maximum ${MAX_PHOTOS_PER_GREETING} photographs allowed per greeting. Remove one to add another.`);
+      setErrorMsg(`Maximum ${MAX_PHOTOS_PER_GREETING} media items allowed per greeting. Remove one to add another.`);
       return;
     }
 
     const files = rawFiles.slice(0, remainingSlots);
     if (rawFiles.length > remainingSlots) {
-      setStatusNote(`Added ${files.length} photo(s) to stay within the ${MAX_PHOTOS_PER_GREETING}-photo limit.`);
+      setStatusNote(`Added ${files.length} item(s) to stay within the ${MAX_PHOTOS_PER_GREETING}-item limit.`);
     }
 
-    if (files.length === 1) {
+    if (files.length === 1 && !isVideoFile(files[0])) {
       const file = files[0];
       const previewUrl = URL.createObjectURL(file);
       setErrorMsg('');
@@ -797,12 +860,21 @@ export default function GreetingEditor() {
             nextMedia[idx] = updatedItem;
             const prevCfg = parseThemeConfig(prev.customThemeConfigJson || prev.themeConfigJson);
             const wasFullPage = prevItem && prevCfg.fullPagePhotoUrl === prevItem.mediaUrl;
-            if (!makeFullPage && !wasFullPage) {
+            const existingBgUrls = Array.isArray(prevCfg.bgPhotoUrls) ? prevCfg.bgPhotoUrls : [];
+            const inBgList = prevItem && existingBgUrls.includes(prevItem.mediaUrl);
+            if (!makeFullPage && !wasFullPage && !inBgList) {
               return { ...prev, media: nextMedia };
             }
+            const nextBgUrls = inBgList
+              ? existingBgUrls.map((u) => (u === prevItem.mediaUrl ? updatedItem.mediaUrl : u))
+              : makeFullPage
+              ? [updatedItem.mediaUrl]
+              : existingBgUrls;
             const nextCfg = {
               ...prevCfg,
-              fullPagePhotoUrl: updatedItem.mediaUrl,
+              ...(makeFullPage ? { bgMode: 'photo', bgPhotoStyle: 'single' } : {}),
+              fullPagePhotoUrl: makeFullPage || wasFullPage ? updatedItem.mediaUrl : prevCfg.fullPagePhotoUrl,
+              bgPhotoUrls: nextBgUrls,
               fullPagePhotoFilter: updatedItem.filterPreset || 'none',
             };
             return {
@@ -836,12 +908,51 @@ export default function GreetingEditor() {
   };
 
   const togglePhotoAsFullPage = (item) => {
-    const isActive = effectiveCfg.fullPagePhotoUrl === item.mediaUrl;
+    if (item.mediaType === 'VIDEO') {
+      const isActiveVideo = effectiveCfg.bgMode === 'video' && effectiveCfg.fullPageVideoUrl === item.mediaUrl;
+      patchStudioConfig(
+        isActiveVideo
+          ? { bgMode: 'default', fullPageVideoUrl: '' }
+          : {
+              bgMode: 'video',
+              fullPageVideoUrl: item.mediaUrl,
+              fullPageVideoPosX: effectiveCfg.fullPageVideoPosX ?? 50,
+              fullPageVideoPosY: effectiveCfg.fullPageVideoPosY ?? 50,
+              fullPageVideoScale: effectiveCfg.fullPageVideoScale ?? 1,
+            },
+        5
+      );
+      return;
+    }
+
+    const bgUrls = Array.isArray(effectiveCfg.bgPhotoUrls) ? effectiveCfg.bgPhotoUrls : [];
+    const multiBgMode =
+      effectiveCfg.bgMode === 'photo' &&
+      (effectiveCfg.bgPhotoStyle === 'collage' || effectiveCfg.bgPhotoStyle === 'slideshow');
+
+    if (multiBgMode) {
+      const exists = bgUrls.includes(item.mediaUrl);
+      const nextUrls = exists ? bgUrls.filter((u) => u !== item.mediaUrl) : [...bgUrls, item.mediaUrl];
+      patchStudioConfig(
+        {
+          bgMode: nextUrls.length > 0 ? 'photo' : 'default',
+          bgPhotoUrls: nextUrls,
+          fullPagePhotoUrl: nextUrls[0] || '',
+        },
+        5
+      );
+      return;
+    }
+
+    const isActive = effectiveCfg.bgMode === 'photo' && effectiveCfg.fullPagePhotoUrl === item.mediaUrl;
     patchStudioConfig(
       isActive
-        ? { fullPagePhotoUrl: '' }
+        ? { bgMode: 'default', fullPagePhotoUrl: '', bgPhotoUrls: [] }
         : {
+            bgMode: 'photo',
+            bgPhotoStyle: 'single',
             fullPagePhotoUrl: item.mediaUrl,
+            bgPhotoUrls: [item.mediaUrl],
             fullPagePhotoFilter: item.filterPreset || 'none',
             fullPagePhotoPosX: effectiveCfg.fullPagePhotoPosX ?? 50,
             fullPagePhotoPosY: effectiveCfg.fullPagePhotoPosY ?? 50,
@@ -1309,13 +1420,6 @@ export default function GreetingEditor() {
               <div className="hidden md:block space-y-6">
               {/* Occasion Pills */}
               <div>
-                <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   1. Celebration Occasion ({occasions.length} Available)
                 </label>
@@ -1339,13 +1443,6 @@ export default function GreetingEditor() {
 
               {/* Occasion-specific Unique Themes */}
               <div>
-                <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   2. Unique Themes for {draft.occasionName} ({occasionThemes.length})
                 </label>
@@ -1430,13 +1527,6 @@ export default function GreetingEditor() {
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label
                     htmlFor="step3-occasion-input"
                     className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5"
@@ -1475,13 +1565,6 @@ export default function GreetingEditor() {
                 </div>
 
                 <div>
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     Recipient Name *
                   </label>
@@ -1494,13 +1577,6 @@ export default function GreetingEditor() {
                 </div>
 
                 <div>
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     Your Name (Sender) *
                   </label>
@@ -1513,13 +1589,6 @@ export default function GreetingEditor() {
                 </div>
 
                 <div>
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     Relationship
                   </label>
@@ -1532,13 +1601,6 @@ export default function GreetingEditor() {
                 </div>
 
                 <div>
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     Language
                   </label>
@@ -1561,13 +1623,6 @@ export default function GreetingEditor() {
               </div>
 
               <div>
-                <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Emotion Goal
                 </label>
@@ -1592,13 +1647,6 @@ export default function GreetingEditor() {
 
               {/* Celebration Sticker Badges */}
               <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-white/10 p-4">
-                <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Celebration Sticker Badges (Shown on Hero Card)
                 </label>
@@ -1698,13 +1746,6 @@ export default function GreetingEditor() {
               />
 
               <div>
-                <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                   Optional Secret P.S. Message (Recipient taps to unlock)
                 </label>
@@ -1777,9 +1818,9 @@ export default function GreetingEditor() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-serif text-2xl font-bold">Memory Timeline Photographs</h2>
+                  <h2 className="font-serif text-2xl font-bold">Memory Photos, Videos &amp; Page Background</h2>
                   <p className="text-sm text-slate-500 dark:text-slate-400">
-                    Upload up to {MAX_PHOTOS_PER_GREETING} photographs. After unwrapping, recipients scroll down to explore your arranged gallery.
+                    Add photos or videos for memory cards, customize the greeting background (Default, Single/Collage Photo, or Video), and crop freely.
                   </p>
                 </div>
                 <span
@@ -1789,7 +1830,7 @@ export default function GreetingEditor() {
                       : 'border-slate-200 dark:border-white/15'
                   }`}
                 >
-                  {draft.media.length} / {MAX_PHOTOS_PER_GREETING} Photos
+                  {draft.media.length} / {MAX_PHOTOS_PER_GREETING} Items
                 </span>
               </div>
 
@@ -1809,13 +1850,6 @@ export default function GreetingEditor() {
               {/* Photo Arrangement Theme & Motion Studio */}
               <div className="space-y-4 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
                 <div>
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-amber-500">
                     1. Photo Arrangement Theme (Scroll Gallery Layout)
                   </label>
@@ -1839,13 +1873,6 @@ export default function GreetingEditor() {
                 </div>
 
                 <div>
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-amber-500">
                     2. Photo Scroll & Hover Motion
                   </label>
@@ -1869,13 +1896,6 @@ export default function GreetingEditor() {
                 </div>
 
                 <div>
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Motion Tempo
                   </label>
@@ -1902,6 +1922,8 @@ export default function GreetingEditor() {
                 media={draft.media}
                 effectiveCfg={effectiveCfg}
                 patchStudioConfig={patchStudioConfig}
+                onUploadBackgroundMedia={handleUploadBackgroundMedia}
+                uploading={uploading}
                 accentColor={effectiveCfg.accent}
               />
 
@@ -1915,15 +1937,15 @@ export default function GreetingEditor() {
                 <Upload className="h-8 w-8 text-amber-400" />
                 <span className="mt-2 text-sm font-semibold">
                   {uploading
-                    ? 'Uploading photographs...'
+                    ? 'Uploading media...'
                     : draft.media.length >= MAX_PHOTOS_PER_GREETING
-                    ? `Limit reached (${MAX_PHOTOS_PER_GREETING} / ${MAX_PHOTOS_PER_GREETING} photos) — remove one below to replace`
-                    : `Click to upload photos (${MAX_PHOTOS_PER_GREETING - draft.media.length} remaining)`}
+                    ? `Limit reached (${MAX_PHOTOS_PER_GREETING} / ${MAX_PHOTOS_PER_GREETING} items) — remove one below to replace`
+                    : `Click to upload photos or videos (${MAX_PHOTOS_PER_GREETING - draft.media.length} remaining)`}
                 </span>
-                <span className="mt-1 text-xs text-slate-500">JPG, PNG, WebP • Max {MAX_PHOTOS_PER_GREETING} photos (up to 25MB each)</span>
+                <span className="mt-1 text-xs text-slate-500">JPG, PNG, WebP, MP4, MOV, WebM • Max {MAX_PHOTOS_PER_GREETING} items (up to 25MB each)</span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,video/*,.mp4,.mov,.webm,.m4v"
                   multiple
                   disabled={draft.media.length >= MAX_PHOTOS_PER_GREETING}
                   onChange={handlePhotoUpload}
@@ -1935,29 +1957,34 @@ export default function GreetingEditor() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   {draft.media.map((item, idx) => {
                     const filterCss = PHOTO_FILTERS.find((f) => f.id === item.filterPreset)?.css || 'none';
-                    const isFullPage = effectiveCfg.fullPagePhotoUrl === item.mediaUrl;
+                    const isVideo = item.mediaType === 'VIDEO';
+                    const multiBgActive =
+                      effectiveCfg.bgMode === 'photo' &&
+                      (effectiveCfg.bgPhotoStyle === 'collage' || effectiveCfg.bgPhotoStyle === 'slideshow');
+                    const isFullPage = isVideo
+                      ? effectiveCfg.bgMode === 'video' && effectiveCfg.fullPageVideoUrl === item.mediaUrl
+                      : effectiveCfg.bgMode === 'photo' &&
+                        (multiBgActive
+                          ? Array.isArray(effectiveCfg.bgPhotoUrls) && effectiveCfg.bgPhotoUrls.includes(item.mediaUrl)
+                          : effectiveCfg.fullPagePhotoUrl === item.mediaUrl);
                     return (
                       <div key={idx} className={`rounded-2xl border overflow-hidden bg-black/20 ${isFullPage ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-slate-200 dark:border-white/10'}`}>
                         <div className="relative group">
-                          <img
-                            src={resolveMediaUrl(item.mediaUrl)}
-                            alt={`Memory ${idx + 1}`}
-                            onClick={() =>
-                              setCropModalState({
-                                mode: 'edit',
-                                index: idx,
-                                imageSrc: item.mediaUrl,
-                                fileName: `memory-${idx + 1}.jpg`,
-                                filterPreset: item.filterPreset || 'none',
-                              })
-                            }
-                            className="h-44 w-full cursor-pointer object-cover"
-                            style={{ filter: filterCss }}
-                            title="Click to crop or adjust fit"
-                          />
-                          <div className="absolute right-2 top-2 flex gap-1.5">
-                            <button
-                              type="button"
+                          {isVideo ? (
+                            <video
+                              src={resolveMediaUrl(item.mediaUrl)}
+                              muted
+                              loop
+                              autoPlay
+                              playsInline
+                              controls
+                              className="h-44 w-full object-cover bg-black"
+                              style={{ filter: filterCss }}
+                            />
+                          ) : (
+                            <img
+                              src={resolveMediaUrl(item.mediaUrl)}
+                              alt={`Memory ${idx + 1}`}
                               onClick={() =>
                                 setCropModalState({
                                   mode: 'edit',
@@ -1967,21 +1994,55 @@ export default function GreetingEditor() {
                                   filterPreset: item.filterPreset || 'none',
                                 })
                               }
-                              className="inline-flex items-center gap-1 rounded-lg bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md hover:bg-black"
-                            >
-                              <Crop className="h-3 w-3 text-amber-300" /> Crop / Fit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => togglePhotoAsFullPage(item)}
-                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md transition ${
+                              className="h-44 w-full cursor-pointer object-cover"
+                              style={{ filter: filterCss }}
+                              title="Click to crop or adjust fit"
+                            />
+                          )}
+                          <div className="absolute left-2 top-2 flex gap-1">
+                            <span className="rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase text-white backdrop-blur-md">
+                              {isVideo ? 'VIDEO' : 'PHOTO'}
+                            </span>
+                          </div>
+                          <div className="absolute right-2 top-2 flex gap-1.5">
+                            {!isVideo && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCropModalState({
+                                    mode: 'edit',
+                                    index: idx,
+                                    imageSrc: item.mediaUrl,
+                                    fileName: `memory-${idx + 1}.jpg`,
+                                    filterPreset: item.filterPreset || 'none',
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md hover:bg-black"
+                              >
+                                <Crop className="h-3 w-3 text-amber-300" /> Crop
+                              </button>
+                            )}
+                            <label
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md transition ${
                                 isFullPage
                                   ? 'bg-amber-400 text-slate-950'
                                   : 'bg-black/75 text-white hover:bg-black'
                               }`}
                             >
-                              <Maximize2 className="h-3 w-3" /> {isFullPage ? 'Full Page ✓' : 'Whole Page'}
-                            </button>
+                              <input
+                                type="checkbox"
+                                checked={isFullPage}
+                                onChange={() => togglePhotoAsFullPage(item)}
+                                className="h-3.5 w-3.5 rounded accent-amber-500"
+                              />
+                              <span>
+                                {isVideo
+                                  ? 'BG Video'
+                                  : multiBgActive
+                                  ? 'In BG'
+                                  : 'BG Photo'}
+                              </span>
+                            </label>
                           </div>
                         </div>
                         <div className="p-3 space-y-2">
@@ -2062,14 +2123,25 @@ export default function GreetingEditor() {
                                 updateDraft((prev) => {
                                   const filtered = prev.media.filter((_, i) => i !== idx);
                                   const prevCfg = parseThemeConfig(prev.customThemeConfigJson || prev.themeConfigJson);
-                                  if (prevCfg.fullPagePhotoUrl === item.mediaUrl) {
-                                    return {
-                                      ...prev,
-                                      media: filtered,
-                                      customThemeConfigJson: JSON.stringify({ ...prevCfg, fullPagePhotoUrl: '' }),
-                                    };
-                                  }
-                                  return { ...prev, media: filtered };
+                                  const nextBgUrls = (Array.isArray(prevCfg.bgPhotoUrls) ? prevCfg.bgPhotoUrls : []).filter(
+                                    (u) => u !== item.mediaUrl
+                                  );
+                                  const nextPhotoUrl = prevCfg.fullPagePhotoUrl === item.mediaUrl ? (nextBgUrls[0] || '') : prevCfg.fullPagePhotoUrl;
+                                  const nextVideoUrl = prevCfg.fullPageVideoUrl === item.mediaUrl ? '' : prevCfg.fullPageVideoUrl;
+                                  const resetPhotoMode = prevCfg.bgMode === 'photo' && !nextPhotoUrl && nextBgUrls.length === 0;
+                                  const resetVideoMode = prevCfg.bgMode === 'video' && !nextVideoUrl;
+                                  const nextCfg = {
+                                    ...prevCfg,
+                                    fullPagePhotoUrl: nextPhotoUrl,
+                                    bgPhotoUrls: nextBgUrls,
+                                    fullPageVideoUrl: nextVideoUrl,
+                                    bgMode: resetPhotoMode || resetVideoMode ? 'default' : prevCfg.bgMode,
+                                  };
+                                  return {
+                                    ...prev,
+                                    media: filtered,
+                                    customThemeConfigJson: JSON.stringify(nextCfg),
+                                  };
                                 }, { step: 5 })
                               }
                               className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/15"
@@ -2268,13 +2340,6 @@ export default function GreetingEditor() {
               </div>
 
               <div>
-                <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Surprise Opening Ritual (9 Interactive Animations)
                 </label>
@@ -2300,13 +2365,6 @@ export default function GreetingEditor() {
               {draft.experienceType === 'CINEMATIC' && (
                 <div className="grid gap-4 sm:grid-cols-3 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4">
                   <div>
-                    <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold mb-1">Resolution</label>
                     <select
                       value={draft.videoResolution}
@@ -2318,13 +2376,6 @@ export default function GreetingEditor() {
                     </select>
                   </div>
                   <div>
-                    <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold mb-1">Format</label>
                     <select
                       value={draft.videoAspectRatio}
@@ -2336,13 +2387,6 @@ export default function GreetingEditor() {
                     </select>
                   </div>
                   <div>
-                    <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold mb-1">Duration (sec)</label>
                     <select
                       value={draft.durationSeconds}
@@ -2359,13 +2403,6 @@ export default function GreetingEditor() {
 
               <div className="grid gap-4 sm:grid-cols-2 rounded-2xl border border-slate-200 dark:border-white/10 p-4">
                 <div className="sm:col-span-2">
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold mb-1">
                     Custom Share Link Name (Optional — e.g., rahul-birthday)
                   </label>
@@ -2385,13 +2422,6 @@ export default function GreetingEditor() {
                   </div>
                 </div>
                 <div>
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold mb-1">Time-Capsule / Scheduled Unlock</label>
                   <input
                     type="datetime-local"
@@ -2409,13 +2439,6 @@ export default function GreetingEditor() {
                   </div>
                 </div>
                 <div>
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold mb-1">Optional Link Password</label>
                   <input
                     type="password"
@@ -2429,13 +2452,6 @@ export default function GreetingEditor() {
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-2">
-                  <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                accentColor={effectiveCfg.accent}
-              />
-
               <label className="block text-xs font-semibold">
                     Link Expiry (Auto-Deletes All Greeting Data &amp; Uploaded Media)
                   </label>

@@ -28,4 +28,7 @@ public interface GreetingRepository extends JpaRepository<Greeting, Long> {
 
     @Query("SELECT g.voiceAudioUrl FROM Greeting g WHERE g.voiceAudioUrl IS NOT NULL")
     List<String> findAllReferencedVoiceAudioUrls();
+
+    @Query("SELECT g.customThemeConfigJson FROM Greeting g WHERE g.customThemeConfigJson IS NOT NULL")
+    List<String> findAllReferencedCustomThemeConfigs();
 }

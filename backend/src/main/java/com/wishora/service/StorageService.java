@@ -41,11 +41,11 @@ public class StorageService {
             "audio/webm", "audio/ogg", "application/ogg",
             "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/aac", "audio/x-aac",
             "audio/flac", "audio/x-flac", "audio/3gpp", "audio/opus",
-            "video/mp4"
+            "video/mp4", "video/webm", "video/quicktime", "video/x-m4v", "video/ogg", "video/3gpp", "video/x-msvideo"
     );
     private static final Set<String> SAFE_FALLBACK_EXTENSIONS = Set.of(
             ".mp3", ".m4a", ".aac", ".wav", ".ogg", ".flac", ".webm", ".opus",
-            ".mp4", ".jpg", ".jpeg", ".png", ".webp", ".gif"
+            ".mp4", ".mov", ".m4v", ".3gp", ".avi", ".jpg", ".jpeg", ".png", ".webp", ".gif"
     );
     private static final long MAX_BYTES = 25L * 1024 * 1024;
 
@@ -179,7 +179,7 @@ public class StorageService {
         }
         Instant cutoff = Instant.now().minus(minAge);
         int deleted = 0;
-        for (String folder : Set.of("photos", "music", "voice")) {
+        for (String folder : Set.of("photos", "media-videos", "music", "voice")) {
             Path dir = localRoot.resolve(folder).normalize();
             if (!dir.startsWith(localRoot) || !Files.isDirectory(dir)) {
                 continue;
@@ -309,6 +309,10 @@ public class StorageService {
             case ".webm" -> "audio/webm";
             case ".opus" -> "audio/opus";
             case ".mp4" -> "video/mp4";
+            case ".mov" -> "video/quicktime";
+            case ".m4v" -> "video/x-m4v";
+            case ".3gp" -> "video/3gpp";
+            case ".avi" -> "video/x-msvideo";
             case ".png" -> "image/png";
             case ".webp" -> "image/webp";
             case ".gif" -> "image/gif";
@@ -332,6 +336,12 @@ public class StorageService {
             case "audio/webm" -> ".webm";
             case "audio/wav", "audio/x-wav", "audio/wave" -> ".wav";
             case "video/mp4" -> ".mp4";
+            case "video/webm" -> ".webm";
+            case "video/quicktime" -> ".mov";
+            case "video/x-m4v" -> ".m4v";
+            case "video/ogg" -> ".ogv";
+            case "video/3gpp" -> ".3gp";
+            case "video/x-msvideo" -> ".avi";
             default -> ".jpg";
         };
     }

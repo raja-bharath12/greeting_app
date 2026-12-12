@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, X, Sparkles, Maximize2, Film } from 'lucide-react';
 import { PHOTO_FILTERS } from '../../utils/themeUtils';
 import { resolveMediaUrl } from '../../services/api';
+import { useStopAudioOnLeave } from '../../hooks/useStopAudioOnLeave';
 
 const SPEED_DURATIONS = {
   gentle: 1.45,
@@ -140,15 +141,34 @@ function PhotoMotionTile({
           isArch ? 'rounded-t-full rounded-b-xl' : 'rounded-lg'
         }`}
       >
-        <img
-          src={resolveMediaUrl(photo.mediaUrl)}
-          alt={photo.caption || `Memory ${idx + 1}`}
-          loading="lazy"
-          className={`h-full w-full object-cover transition-transform duration-700 ${
-            isZoomMotion ? 'group-hover:scale-110' : 'group-hover:scale-105'
-          }`}
-          style={{ filter: filterCss }}
-        />
+        {photo.mediaType === 'VIDEO' ? (
+          <>
+            <video
+              src={resolveMediaUrl(photo.mediaUrl)}
+              muted
+              loop
+              autoPlay
+              playsInline
+              className={`h-full w-full object-cover bg-black transition-transform duration-700 ${
+                isZoomMotion ? 'group-hover:scale-110' : 'group-hover:scale-105'
+              }`}
+              style={{ filter: filterCss }}
+            />
+            <span className="absolute left-3 bottom-3 z-10 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold uppercase text-white backdrop-blur-md">
+              <Film className="h-3 w-3 text-amber-300" /> Video
+            </span>
+          </>
+        ) : (
+          <img
+            src={resolveMediaUrl(photo.mediaUrl)}
+            alt={photo.caption || `Memory ${idx + 1}`}
+            loading="lazy"
+            className={`h-full w-full object-cover transition-transform duration-700 ${
+              isZoomMotion ? 'group-hover:scale-110' : 'group-hover:scale-105'
+            }`}
+            style={{ filter: filterCss }}
+          />
+        )}
 
         {photo.caption && !isPolaroid && (
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-3 text-xs sm:text-sm text-white">
@@ -198,8 +218,19 @@ export default function PhotoShowcaseGallery({
   compact = false,
 }) {
   const [lightboxIdx, setLightboxIdx] = useState(null);
+  const lightboxVideoRef = useRef(null);
   const layoutMode = cfg.photoLayout || 'polaroid-scatter';
   const speedMult = SPEED_DURATIONS[cfg.photoMotionSpeed] || 1;
+
+  useStopAudioOnLeave(() => {
+    if (lightboxVideoRef.current) {
+      try {
+        lightboxVideoRef.current.pause();
+      } catch {
+        // ignore video pause error
+      }
+    }
+  });
 
   useEffect(() => {
     if (lightboxIdx === null) return undefined;
@@ -457,12 +488,24 @@ export default function PhotoShowcaseGallery({
               </div>
 
               <div className="relative overflow-hidden rounded-2xl border border-white/20 bg-black">
-                <img
-                  src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
-                  alt={photos[lightboxIdx].caption || `Memory ${lightboxIdx + 1}`}
-                  className="mx-auto max-h-[72dvh] w-auto object-contain"
-                  style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}
-                />
+                {photos[lightboxIdx].mediaType === 'VIDEO' ? (
+                  <video
+                    ref={lightboxVideoRef}
+                    src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="mx-auto max-h-[72dvh] w-full object-contain"
+                    style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}
+                  />
+                ) : (
+                  <img
+                    src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
+                    alt={photos[lightboxIdx].caption || `Memory ${lightboxIdx + 1}`}
+                    className="mx-auto max-h-[72dvh] w-auto object-contain"
+                    style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}
+                  />
+                )}
 
                 {photos.length > 1 && (
                   <>

@@ -21,6 +21,9 @@ export function parseThemeConfig(configJson) {
     photoLayout: 'polaroid-scatter',
     photoMotion: 'fade-rise',
     photoMotionSpeed: 'normal',
+    bgMode: 'default',
+    bgPhotoStyle: 'single',
+    bgPhotoUrls: [],
     fullPagePhotoUrl: '',
     fullPagePhotoFit: 'cover',
     fullPagePhotoPosX: 50,
@@ -28,6 +31,13 @@ export function parseThemeConfig(configJson) {
     fullPagePhotoScale: 1,
     fullPagePhotoOverlay: 0.45,
     fullPagePhotoFilter: 'none',
+    fullPageVideoUrl: '',
+    fullPageVideoFit: 'cover',
+    fullPageVideoPosX: 50,
+    fullPageVideoPosY: 50,
+    fullPageVideoScale: 1,
+    fullPageVideoOverlay: 0.45,
+    fullPageVideoMuted: true,
   };
   try {
     const parsed = typeof configJson === 'string' ? JSON.parse(configJson) : configJson || {};
@@ -35,6 +45,16 @@ export function parseThemeConfig(configJson) {
       const n = Number(val);
       return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
     };
+    const parsedBgPhotoUrls = Array.isArray(parsed.bgPhotoUrls)
+      ? parsed.bgPhotoUrls.filter((u) => typeof u === 'string' && u.trim())
+      : defaults.bgPhotoUrls;
+    const inferredBgMode = parsed.bgMode
+      ? parsed.bgMode
+      : parsed.fullPageVideoUrl
+      ? 'video'
+      : parsed.fullPagePhotoUrl || parsedBgPhotoUrls.length > 0
+      ? 'photo'
+      : 'default';
     return {
       ...defaults,
       ...parsed,
@@ -59,6 +79,9 @@ export function parseThemeConfig(configJson) {
       photoLayout: parsed.photoLayout || defaults.photoLayout,
       photoMotion: parsed.photoMotion || defaults.photoMotion,
       photoMotionSpeed: parsed.photoMotionSpeed || defaults.photoMotionSpeed,
+      bgMode: inferredBgMode,
+      bgPhotoStyle: parsed.bgPhotoStyle || defaults.bgPhotoStyle,
+      bgPhotoUrls: parsedBgPhotoUrls,
       fullPagePhotoUrl: parsed.fullPagePhotoUrl || defaults.fullPagePhotoUrl,
       fullPagePhotoFit: parsed.fullPagePhotoFit || defaults.fullPagePhotoFit,
       fullPagePhotoPosX: clampNum(parsed.fullPagePhotoPosX, 0, 100, defaults.fullPagePhotoPosX),
@@ -66,6 +89,13 @@ export function parseThemeConfig(configJson) {
       fullPagePhotoScale: clampNum(parsed.fullPagePhotoScale, 1, 2.5, defaults.fullPagePhotoScale),
       fullPagePhotoOverlay: clampNum(parsed.fullPagePhotoOverlay, 0.05, 0.85, defaults.fullPagePhotoOverlay),
       fullPagePhotoFilter: parsed.fullPagePhotoFilter || defaults.fullPagePhotoFilter,
+      fullPageVideoUrl: parsed.fullPageVideoUrl || defaults.fullPageVideoUrl,
+      fullPageVideoFit: parsed.fullPageVideoFit || defaults.fullPageVideoFit,
+      fullPageVideoPosX: clampNum(parsed.fullPageVideoPosX, 0, 100, defaults.fullPageVideoPosX),
+      fullPageVideoPosY: clampNum(parsed.fullPageVideoPosY, 0, 100, defaults.fullPageVideoPosY),
+      fullPageVideoScale: clampNum(parsed.fullPageVideoScale, 1, 2.5, defaults.fullPageVideoScale),
+      fullPageVideoOverlay: clampNum(parsed.fullPageVideoOverlay, 0.05, 0.85, defaults.fullPageVideoOverlay),
+      fullPageVideoMuted: parsed.fullPageVideoMuted !== undefined ? Boolean(parsed.fullPageVideoMuted) : defaults.fullPageVideoMuted,
     };
   } catch {
     return defaults;
@@ -355,6 +385,28 @@ export function safeParseJsonObject(jsonStr, fallback = {}) {
 }
 
 export const MAX_PHOTOS_PER_GREETING = 10;
+
+export function getCollageGridMeta(count) {
+  const n = Math.min(10, Math.max(1, Number(count) || 1));
+  if (n === 1) return { gridClass: 'grid-cols-1', spanAt: () => '' };
+  if (n === 2) return { gridClass: 'grid-cols-2', spanAt: () => '' };
+  if (n === 3) return { gridClass: 'grid-cols-2', spanAt: (i) => (i === 0 ? 'row-span-2' : '') };
+  if (n === 4) return { gridClass: 'grid-cols-2', spanAt: () => '' };
+  if (n === 5) return { gridClass: 'grid-cols-6', spanAt: (i) => (i < 2 ? 'col-span-3' : 'col-span-2') };
+  if (n === 6) return { gridClass: 'grid-cols-3', spanAt: () => '' };
+  if (n === 7) {
+    return {
+      gridClass: 'grid-cols-6',
+      spanAt: (i) => (i === 0 ? 'col-span-4' : i === 1 ? 'col-span-2' : i < 5 ? 'col-span-2' : 'col-span-3'),
+    };
+  }
+  if (n === 8) return { gridClass: 'grid-cols-4', spanAt: () => '' };
+  if (n === 9) return { gridClass: 'grid-cols-3', spanAt: () => '' };
+  return {
+    gridClass: 'grid-cols-6',
+    spanAt: (i) => (i < 2 ? 'col-span-3' : i < 5 ? 'col-span-2' : i < 7 ? 'col-span-3' : 'col-span-2'),
+  };
+}
 
 export const PHOTO_FILTERS = [
   { id: 'none', label: 'Original', css: 'none' },

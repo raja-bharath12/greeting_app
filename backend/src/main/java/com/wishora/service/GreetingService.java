@@ -20,6 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -28,6 +30,7 @@ public class GreetingService {
     private static final String SLUG_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MAX_PHOTO_COUNT = 10;
+    private static final Pattern MANAGED_MEDIA_URL_PATTERN = Pattern.compile("/api/media/files/[A-Za-z0-9/_.-]+");
 
     private final GreetingRepository greetingRepository;
     private final GreetingMediaRepository mediaRepository;
@@ -293,6 +296,8 @@ public class GreetingService {
         referenced.addAll(greetingRepository.findAllReferencedCustomMusicUrls());
         referenced.addAll(greetingRepository.findAllReferencedCustomVoiceUrls());
         referenced.addAll(greetingRepository.findAllReferencedVoiceAudioUrls());
+        greetingRepository.findAllReferencedCustomThemeConfigs()
+                .forEach(cfg -> referenced.addAll(extractManagedMediaUrlsFromJson(cfg)));
         musicRepository.findAll().forEach(mt -> {
             if (mt.getAudioUrl() != null) referenced.add(mt.getAudioUrl());
         });
@@ -317,6 +322,9 @@ public class GreetingService {
         if (g.getCustomMusicUrl() != null) assetsToDelete.add(g.getCustomMusicUrl());
         if (g.getCustomVoiceUrl() != null) assetsToDelete.add(g.getCustomVoiceUrl());
         if (g.getVoiceAudioUrl() != null) assetsToDelete.add(g.getVoiceAudioUrl());
+        if (g.getCustomThemeConfigJson() != null) {
+            assetsToDelete.addAll(extractManagedMediaUrlsFromJson(g.getCustomThemeConfigJson()));
+        }
         videoRepository.findByGreetingIdOrderByCreatedAtDesc(greetingId).forEach(v -> {
             if (v.getVideoUrl() != null) assetsToDelete.add(v.getVideoUrl());
         });
@@ -708,6 +716,18 @@ public class GreetingService {
             }
         }
         return UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    private List<String> extractManagedMediaUrlsFromJson(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        List<String> urls = new ArrayList<>();
+        Matcher matcher = MANAGED_MEDIA_URL_PATTERN.matcher(json);
+        while (matcher.find()) {
+            urls.add(matcher.group());
+        }
+        return urls;
     }
 
     private boolean isBlockedForPublic(Greeting g) {
