@@ -435,7 +435,7 @@ export default function GreetingExperiencePlayer({
         fullScreen
           ? 'min-h-[100dvh] rounded-none border-0'
           : compact
-          ? 'min-h-[480px] lg:min-h-[560px] rounded-3xl border border-white/15 shadow-2xl'
+          ? 'min-h-[max(420px,100%)] rounded-3xl border border-white/15 shadow-2xl'
           : 'min-h-[76dvh] rounded-3xl border border-white/15 shadow-2xl'
       }`}
       style={{
@@ -587,7 +587,7 @@ export default function GreetingExperiencePlayer({
       <motion.div
         style={{ x: layerDecorX, y: layerDecorY }}
         className={`pointer-events-none absolute inset-x-0 top-0 ${
-          compact ? 'h-[480px] lg:h-[560px]' : fullScreen ? 'h-[100dvh]' : 'h-[640px]'
+          compact ? 'h-[420px] lg:h-[520px]' : fullScreen ? 'h-[100dvh]' : 'h-[640px]'
         } will-change-transform`}
       >
         <InteractiveDecorLayer
@@ -705,11 +705,11 @@ export default function GreetingExperiencePlayer({
             transition={{ duration: 0.6 }}
             className={`relative z-20 mx-auto ${
               compact
-                ? 'max-w-lg px-4 sm:px-7 py-6 sm:py-8'
+                ? 'max-w-lg px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5'
                 : fullScreen
-                ? 'max-w-5xl px-4 sm:px-10 lg:px-14 py-8 sm:py-12'
-                : 'max-w-4xl px-4 sm:px-10 lg:px-14 py-8 sm:py-10'
-            } text-center space-y-6 sm:space-y-7 will-change-transform`}
+                ? 'max-w-5xl px-4 sm:px-10 lg:px-14 py-8 sm:py-12 space-y-6 sm:space-y-7'
+                : 'max-w-4xl px-4 sm:px-10 lg:px-14 py-8 sm:py-10 space-y-6 sm:space-y-7'
+            } text-center will-change-transform`}
           >
             {showSafeZoneGuide && (
               <div className="pointer-events-none absolute inset-4 rounded-3xl border-2 border-dashed border-emerald-400/75">
@@ -891,7 +891,7 @@ export default function GreetingExperiencePlayer({
 
               <div className={isSplit ? 'md:col-span-7 space-y-5' : 'space-y-6'}>
                 {(!isStorybook || storyTab === 'letter') && (
-                  <div className={`p-6 sm:p-8 ${cardClasses}`} style={cardDynamicStyle}>
+                  <div className={`${compact ? 'p-4 sm:p-5' : 'p-6 sm:p-8'} ${cardClasses}`} style={cardDynamicStyle}>
                     {/* Synced Word-by-Word Karaoke Highlighting when narrating */}
                     {karaokePlaying && Boolean(greeting.voiceNarrationEnabled) ? (
                       <p className="text-base sm:text-xl leading-relaxed font-sans">
@@ -921,7 +921,11 @@ export default function GreetingExperiencePlayer({
                         })}
                       </p>
                     ) : (
-                      <p className="whitespace-pre-line text-base sm:text-xl leading-relaxed font-sans">
+                      <p
+                        className={`whitespace-pre-line leading-relaxed font-sans ${
+                          compact ? 'text-sm sm:text-base' : 'text-base sm:text-xl'
+                        }`}
+                      >
                         {messageText}
                       </p>
                     )}

@@ -181,13 +181,13 @@ function VoicePresetPicker({
 }
 
 const STEPS = [
-  { id: 1, label: 'Occasion & Theme', icon: Palette },
-  { id: 2, label: 'Theme Mixer', icon: Sliders },
-  { id: 3, label: 'Recipient & Badges', icon: User },
-  { id: 4, label: 'Message & Story', icon: MessageSquare },
-  { id: 5, label: 'Photographs', icon: ImageIcon },
-  { id: 6, label: 'Audio & Voice', icon: Music },
-  { id: 7, label: 'Reveal & Publish', icon: Sparkles },
+  { id: 1, label: 'Occasion & Theme', shortLabel: 'Occasion', icon: Palette },
+  { id: 2, label: 'Theme Mixer', shortLabel: 'Mixer', icon: Sliders },
+  { id: 3, label: 'Recipient & Badges', shortLabel: 'Recipient', icon: User },
+  { id: 4, label: 'Message & Story', shortLabel: 'Message', icon: MessageSquare },
+  { id: 5, label: 'Photographs', shortLabel: 'Photos', icon: ImageIcon },
+  { id: 6, label: 'Audio & Voice', shortLabel: 'Audio', icon: Music },
+  { id: 7, label: 'Reveal & Publish', shortLabel: 'Publish', icon: Sparkles },
 ];
 
 export default function GreetingEditor() {
@@ -197,13 +197,31 @@ export default function GreetingEditor() {
   const rawRequestedStep = Math.min(7, Math.max(1, Number(searchParams.get('step')) || 1));
   const step = Math.min(rawRequestedStep, maxUnlockedStep);
   const stepScrollRef = useRef({});
+  const leftPanelScrollRef = useRef(null);
   const prevStepRef = useRef(step);
   const restoringStepScrollRef = useRef(false);
   const step3OccasionInputRef = useRef(null);
+  const isDesktopPaneScrollActive = () => {
+    const el = leftPanelScrollRef.current;
+    return Boolean(el && step < 7 && el.scrollHeight > el.clientHeight + 2);
+  };
+  const readActiveScrollPos = () =>
+    isDesktopPaneScrollActive() && leftPanelScrollRef.current
+      ? leftPanelScrollRef.current.scrollTop
+      : window.scrollY;
+  const applyActiveScrollPos = (top) => {
+    const paneEl = leftPanelScrollRef.current;
+    if (paneEl && step < 7 && paneEl.scrollHeight > paneEl.clientHeight + 2) {
+      paneEl.scrollTop = top;
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } else {
+      window.scrollTo({ top, behavior: 'auto' });
+    }
+  };
   const setStep = (nextOrUpdater) => {
     const target = typeof nextOrUpdater === 'function' ? nextOrUpdater(step) : nextOrUpdater;
     const bounded = Math.min(7, Math.max(1, Number(target) || 1));
-    stepScrollRef.current[step] = window.scrollY;
+    stepScrollRef.current[step] = readActiveScrollPos();
     if (bounded > maxUnlockedStep) {
       unlockStep(bounded);
     }
@@ -287,12 +305,17 @@ export default function GreetingEditor() {
   const stickers = safeParseJsonArray(draft.stickersJson, []);
 
   useEffect(() => {
+    const paneEl = leftPanelScrollRef.current;
     const saveStepScroll = () => {
       if (restoringStepScrollRef.current) return;
-      stepScrollRef.current[step] = window.scrollY;
+      stepScrollRef.current[step] = readActiveScrollPos();
     };
     window.addEventListener('scroll', saveStepScroll, { passive: true });
-    return () => window.removeEventListener('scroll', saveStepScroll);
+    paneEl?.addEventListener('scroll', saveStepScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', saveStepScroll);
+      paneEl?.removeEventListener('scroll', saveStepScroll);
+    };
   }, [step]);
 
   useEffect(() => {
@@ -300,17 +323,18 @@ export default function GreetingEditor() {
     if (prev === step) return;
     prevStepRef.current = step;
     if (step > prev) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      return;
+      requestAnimationFrame(() => applyActiveScrollPos(0));
+      return undefined;
     }
     const savedY = stepScrollRef.current[step] ?? 0;
     restoringStepScrollRef.current = true;
     requestAnimationFrame(() => {
-      window.scrollTo({ top: savedY, behavior: 'auto' });
+      applyActiveScrollPos(savedY);
       setTimeout(() => {
         restoringStepScrollRef.current = false;
       }, 80);
     });
+    return undefined;
   }, [step]);
 
   const goToStep = (targetStep) => {
@@ -320,7 +344,7 @@ export default function GreetingEditor() {
       return;
     }
     setErrorMsg('');
-    stepScrollRef.current[step] = window.scrollY;
+    stepScrollRef.current[step] = readActiveScrollPos();
     setSearchParams({ step: String(bounded) });
   };
 
@@ -334,7 +358,7 @@ export default function GreetingEditor() {
       return;
     }
     setErrorMsg('');
-    stepScrollRef.current[step] = window.scrollY;
+    stepScrollRef.current[step] = readActiveScrollPos();
     const nextStep = Math.min(7, step + 1);
     unlockStep(nextStep);
     setSearchParams({ step: String(nextStep) });
@@ -1197,33 +1221,83 @@ export default function GreetingEditor() {
   };
 
   return (
-    <div className="space-y-4 md:space-y-6 pb-28 md:pb-0">
-      {/* Desktop Title & Legend (PC untouched) */}
-      <div className="hidden md:flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-500">
-            Advanced Theme &amp; Greeting Studio
-          </p>
-          <h1 className="mt-1 font-serif text-3xl font-bold sm:text-4xl">
-            Design &amp; Personalise Your Experience
-          </h1>
-        </div>
+    <div className={step < 7 ? 'space-y-4 md:space-y-0 pb-28 md:pb-0' : 'space-y-4 md:space-y-6 pb-28 md:pb-0'}>
+      {/* Step 7 Full-Width Desktop Header & Stepper */}
+      {step === 7 && (
+        <>
+          <div className="hidden md:flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-500">
+                Advanced Theme &amp; Greeting Studio
+              </p>
+              <h1 className="mt-1 font-serif text-3xl font-bold sm:text-4xl">
+                Design &amp; Personalise Your Experience
+              </h1>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-amber-400" /> Current Step
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" /> Changed (Green)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-slate-400" /> Unchanged Defaults
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Lock className="h-3 w-3" /> Complete Step {maxUnlockedStep} to unlock next
-          </span>
-        </div>
-      </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-amber-400" /> Current Step
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" /> Changed (Green)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-slate-400" /> Unchanged Defaults
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="h-3 w-3" /> Complete Step {maxUnlockedStep} to unlock next
+              </span>
+            </div>
+          </div>
+
+          <div className="hidden md:grid md:grid-cols-4 lg:grid-cols-7 gap-2">
+            {STEPS.map((s) => {
+              const Icon = s.icon;
+              const active = step === s.id;
+              const changed = Boolean(draft.changedSteps?.[s.id]);
+              const locked = s.id > maxUnlockedStep;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => goToStep(s.id)}
+                  title={
+                    locked
+                      ? `Complete Step ${maxUnlockedStep} first`
+                      : changed
+                      ? `Step ${s.id}: Customized`
+                      : `Step ${s.id}: Unchanged defaults`
+                  }
+                  className={`flex shrink-0 min-w-[144px] sm:min-w-0 snap-start items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
+                    active
+                      ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
+                      : changed
+                      ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
+                      : locked
+                      ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/40 dark:bg-white/[0.015] text-slate-400 opacity-55 cursor-not-allowed'
+                      : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
+                  }`}
+                >
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/10 dark:bg-white/10">
+                    {locked ? (
+                      <Lock className="h-3.5 w-3.5" />
+                    ) : changed ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Icon className="h-3.5 w-3.5" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-wider opacity-70">Step {s.id}</p>
+                    <p className="truncate text-[11px] font-semibold">{s.label}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {/* Mobile Compact Header */}
       <div className="md:hidden flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-md">
@@ -1251,62 +1325,113 @@ export default function GreetingEditor() {
         )}
       </div>
 
-      {/* Desktop Stepper (PC untouched; mobile uses bottom bubble bar) */}
-      <div className="hidden md:grid md:grid-cols-4 lg:grid-cols-7 gap-2">
-        {STEPS.map((s) => {
-          const Icon = s.icon;
-          const active = step === s.id;
-          const changed = Boolean(draft.changedSteps?.[s.id]);
-          const locked = s.id > maxUnlockedStep;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => goToStep(s.id)}
-              title={
-                locked
-                  ? `Complete Step ${maxUnlockedStep} first`
-                  : changed
-                  ? `Step ${s.id}: Customized`
-                  : `Step ${s.id}: Unchanged defaults`
-              }
-              className={`flex shrink-0 min-w-[144px] sm:min-w-0 snap-start items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
-                active
-                  ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
-                  : changed
-                  ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
-                  : locked
-                  ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/40 dark:bg-white/[0.015] text-slate-400 opacity-55 cursor-not-allowed'
-                  : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
-              }`}
-            >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/10 dark:bg-white/10">
-                {locked ? (
-                  <Lock className="h-3.5 w-3.5" />
-                ) : changed ? (
-                  <Check className="h-3.5 w-3.5" />
-                ) : (
-                  <Icon className="h-3.5 w-3.5" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wider opacity-70">Step {s.id}</p>
-                <p className="truncate text-[11px] font-semibold">{s.label}</p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {errorMsg && (
+      {step === 7 && errorMsg && (
         <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-500 dark:text-rose-300">
           {errorMsg}
         </div>
       )}
 
-      {/* Split Workspace: Controls + Live Stage */}
-      <div className={step === 7 ? 'space-y-6' : 'grid gap-6 lg:grid-cols-12 items-start'}>
-        <div className={step === 7 ? 'glass-panel rounded-3xl p-4 sm:p-7 lg:p-8' : 'lg:col-span-6 glass-panel rounded-3xl p-4 sm:p-6 lg:p-7'}>
+      {/* Split Workspace: Scrollable Left Controls + Fixed Right Live Stage (Desktop Steps 1-6) */}
+      <div
+        className={
+          step === 7
+            ? 'space-y-6'
+            : 'grid gap-4 lg:gap-6 md:grid-cols-12 items-start wishora-studio-workspace'
+        }
+      >
+        <div
+          className={
+            step === 7
+              ? 'glass-panel rounded-3xl p-4 sm:p-7 lg:p-8'
+              : 'md:col-span-6 flex flex-col min-h-0 wishora-studio-col'
+          }
+        >
+          {step < 7 && (
+            <div className="hidden md:flex flex-col shrink-0 pb-2.5 gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-500 shrink-0">
+                    Studio
+                  </span>
+                  <h1 className="truncate font-serif text-lg xl:text-xl font-bold">
+                    Design &amp; Personalise Your Experience
+                  </h1>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> Current
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Changed
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Lock className="h-2.5 w-2.5" /> Step {maxUnlockedStep}/7
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1 xl:gap-1.5">
+                {STEPS.map((s) => {
+                  const Icon = s.icon;
+                  const active = step === s.id;
+                  const changed = Boolean(draft.changedSteps?.[s.id]);
+                  const locked = s.id > maxUnlockedStep;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => goToStep(s.id)}
+                      title={
+                        locked
+                          ? `Step ${s.id}: ${s.label} — Complete Step ${maxUnlockedStep} first`
+                          : changed
+                          ? `Step ${s.id}: ${s.label} (Customized)`
+                          : `Step ${s.id}: ${s.label}`
+                      }
+                      className={`flex flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition ${
+                        active
+                          ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
+                          : changed
+                          ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
+                          : locked
+                          ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/40 dark:bg-white/[0.015] text-slate-400 opacity-55 cursor-not-allowed'
+                          : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1">
+                        {locked ? (
+                          <Lock className="h-3 w-3 shrink-0" />
+                        ) : changed ? (
+                          <Check className="h-3 w-3 shrink-0" />
+                        ) : (
+                          <Icon className="h-3 w-3 shrink-0" />
+                        )}
+                        <span className="text-[10px] font-bold opacity-85">{s.id}</span>
+                      </div>
+                      <span className="hidden lg:block w-full truncate text-[10px] font-semibold leading-tight mt-0.5">
+                        {s.shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {step < 7 && errorMsg && (
+            <div className="mb-2.5 shrink-0 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-500 dark:text-rose-300">
+              {errorMsg}
+            </div>
+          )}
+
+          <div
+            ref={step < 7 ? leftPanelScrollRef : undefined}
+            className={
+              step === 7
+                ? ''
+                : 'glass-panel rounded-3xl p-4 sm:p-5 lg:p-6 md:flex-1 md:min-h-0 md:overflow-y-auto studio-scrollbar'
+            }
+          >
           {step === 1 && (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2583,12 +2708,13 @@ export default function GreetingEditor() {
               </button>
             )}
           </div>
+          </div>
         </div>
 
-        {/* Sticky Live Preview Stage (Desktop Steps 1-6; PC untouched) */}
+        {/* Fixed Live Preview Stage (Desktop Steps 1-6) */}
         {step < 7 && (
-          <div className="hidden md:block lg:col-span-6 lg:sticky lg:top-20 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-4 py-2.5">
+          <div className="hidden md:flex md:col-span-6 flex-col min-h-0 wishora-studio-col md:sticky md:top-20 gap-2.5">
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-3.5 py-2">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                 <Eye className="h-4 w-4 text-amber-400" />
                 <span>Live Stage Preview</span>
@@ -2630,7 +2756,7 @@ export default function GreetingEditor() {
               </div>
             </div>
 
-            <div className="max-h-[75dvh] overflow-y-auto rounded-3xl">
+            <div className="md:flex-1 md:min-h-0 max-h-[75dvh] md:max-h-none overflow-y-auto studio-scrollbar rounded-3xl">
               <GreetingExperiencePlayer
                 key={previewResetKey}
                 greeting={previewGreetingData}
@@ -2645,7 +2771,7 @@ export default function GreetingEditor() {
               type="button"
               disabled={publishing}
               onClick={() => saveAndPublish(false)}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 py-3 text-xs font-bold text-white shadow-glow hover:opacity-95 transition"
+              className="shrink-0 w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 py-2.5 text-xs font-bold text-white shadow-glow hover:opacity-95 transition"
             >
               {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
               Publish & Get Shareable Link

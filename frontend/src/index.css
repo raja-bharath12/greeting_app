@@ -34,6 +34,43 @@
   @apply mx-auto w-full max-w-[1680px] px-4 sm:px-6 lg:px-10 xl:px-12;
 }
 
+.studio-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(229, 184, 75, 0.35) transparent;
+}
+
+.studio-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.studio-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(229, 184, 75, 0.55);
+}
+
+@media (min-width: 768px) and (min-height: 560px) {
+  .wishora-studio-workspace {
+    height: calc(100dvh - 6.15rem);
+    overflow: hidden;
+    align-items: stretch !important;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .wishora-studio-col {
+    height: 100%;
+    min-height: 0;
+  }
+}
+
 .glass-panel {
   @apply bg-white/75 dark:bg-white/[0.05] backdrop-blur-xl border border-slate-200/80 dark:border-white/10 shadow-glass;
 }
