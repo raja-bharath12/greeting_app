@@ -758,25 +758,27 @@ export default function GreetingEditor() {
     try {
       const uploadedItems = [];
       for (const file of files) {
-        const uploaded = await uploadSinglePhoto(file, draft.media.length + uploadedItems.length);
+        const uploaded = await uploadSinglePhoto(file, 0);
         uploadedItems.push(uploaded);
       }
       updateDraft((prev) => {
-        const remaining = Math.max(0, MAX_PHOTOS_PER_GREETING - prev.media.length);
-        const cardsToAdd = uploadedItems.slice(0, remaining);
-        const nextMedia = [...prev.media, ...cardsToAdd.map((item, idx) => ({ ...item, sortOrder: prev.media.length + idx }))];
         const prevCfg = parseThemeConfig(prev.customThemeConfigJson || prev.themeConfigJson);
         if (kind === 'VIDEO') {
-          const vid = uploadedItems[0];
+          const vidUrl = uploadedItems[0].mediaUrl;
+          const prevCustomVids = Array.isArray(prevCfg.bgCustomVideos) ? prevCfg.bgCustomVideos : [];
+          const nextCustomVids = Array.from(new Set([...prevCustomVids, vidUrl]));
           const nextCfg = {
             ...prevCfg,
             bgMode: 'video',
-            fullPageVideoUrl: vid.mediaUrl,
+            bgCustomVideos: nextCustomVids,
+            fullPageVideoUrl: vidUrl,
           };
-          return { ...prev, media: nextMedia, customThemeConfigJson: JSON.stringify(nextCfg) };
+          return { ...prev, customThemeConfigJson: JSON.stringify(nextCfg) };
         }
         const urls = uploadedItems.map((u) => u.mediaUrl);
+        const existingCustom = Array.isArray(prevCfg.bgCustomPhotos) ? prevCfg.bgCustomPhotos : [];
         const existingUrls = Array.isArray(prevCfg.bgPhotoUrls) ? prevCfg.bgPhotoUrls : [];
+        const mergedCustom = Array.from(new Set([...existingCustom, ...urls]));
         const mergedUrls = Array.from(new Set([...existingUrls, ...urls]));
         const nextStyle =
           uploadedItems.length > 1 && prevCfg.bgPhotoStyle === 'single'
@@ -786,10 +788,11 @@ export default function GreetingEditor() {
           ...prevCfg,
           bgMode: 'photo',
           bgPhotoStyle: nextStyle,
+          bgCustomPhotos: mergedCustom,
           bgPhotoUrls: nextStyle === 'single' ? [urls[0]] : mergedUrls,
           fullPagePhotoUrl: urls[0] || prevCfg.fullPagePhotoUrl || '',
         };
-        return { ...prev, media: nextMedia, customThemeConfigJson: JSON.stringify(nextCfg) };
+        return { ...prev, customThemeConfigJson: JSON.stringify(nextCfg) };
       }, { step: 5 });
     } finally {
       setUploading(false);
@@ -849,6 +852,29 @@ export default function GreetingEditor() {
       if (cropModalState.mode === 'new') {
         const uploaded = await uploadSinglePhoto(croppedFile, draft.media.length);
         appendPhotoItem(uploaded, { makeFullPage });
+      } else if (cropModalState.mode === 'bg') {
+        const oldUrl = cropModalState.imageSrc;
+        const uploaded = await uploadSinglePhoto(croppedFile, 0);
+        updateDraft((prev) => {
+          const prevCfg = parseThemeConfig(prev.customThemeConfigJson || prev.themeConfigJson);
+          const nextCustom = (Array.isArray(prevCfg.bgCustomPhotos) ? prevCfg.bgCustomPhotos : []).map((u) =>
+            u === oldUrl ? uploaded.mediaUrl : u
+          );
+          if (!nextCustom.includes(uploaded.mediaUrl)) {
+            nextCustom.push(uploaded.mediaUrl);
+          }
+          const nextBgUrls = (Array.isArray(prevCfg.bgPhotoUrls) ? prevCfg.bgPhotoUrls : []).map((u) =>
+            u === oldUrl ? uploaded.mediaUrl : u
+          );
+          const nextCfg = {
+            ...prevCfg,
+            bgMode: 'photo',
+            bgCustomPhotos: nextCustom,
+            bgPhotoUrls: nextBgUrls.length > 0 ? nextBgUrls : [uploaded.mediaUrl],
+            fullPagePhotoUrl: uploaded.mediaUrl,
+          };
+          return { ...prev, customThemeConfigJson: JSON.stringify(nextCfg) };
+        }, { step: 5 });
       } else {
         const idx = cropModalState.index;
         const existing = draft.media[idx];
@@ -1923,6 +1949,14 @@ export default function GreetingEditor() {
                 effectiveCfg={effectiveCfg}
                 patchStudioConfig={patchStudioConfig}
                 onUploadBackgroundMedia={handleUploadBackgroundMedia}
+                onCropBackgroundPhoto={(url) =>
+                  setCropModalState({
+                    mode: 'bg',
+                    imageSrc: url,
+                    fileName: 'background-photo.jpg',
+                    filterPreset: effectiveCfg.fullPagePhotoFilter || 'none',
+                  })
+                }
                 uploading={uploading}
                 accentColor={effectiveCfg.accent}
               />

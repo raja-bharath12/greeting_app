@@ -24,6 +24,8 @@ export function parseThemeConfig(configJson) {
     bgMode: 'default',
     bgPhotoStyle: 'single',
     bgPhotoUrls: [],
+    bgCustomPhotos: [],
+    bgCustomVideos: [],
     fullPagePhotoUrl: '',
     fullPagePhotoFit: 'cover',
     fullPagePhotoPosX: 50,
@@ -48,6 +50,12 @@ export function parseThemeConfig(configJson) {
     const parsedBgPhotoUrls = Array.isArray(parsed.bgPhotoUrls)
       ? parsed.bgPhotoUrls.filter((u) => typeof u === 'string' && u.trim())
       : defaults.bgPhotoUrls;
+    const parsedBgCustomPhotos = Array.isArray(parsed.bgCustomPhotos)
+      ? parsed.bgCustomPhotos.filter((u) => typeof u === 'string' && u.trim())
+      : defaults.bgCustomPhotos;
+    const parsedBgCustomVideos = Array.isArray(parsed.bgCustomVideos)
+      ? parsed.bgCustomVideos.filter((u) => typeof u === 'string' && u.trim())
+      : defaults.bgCustomVideos;
     const inferredBgMode = parsed.bgMode
       ? parsed.bgMode
       : parsed.fullPageVideoUrl
@@ -82,6 +90,8 @@ export function parseThemeConfig(configJson) {
       bgMode: inferredBgMode,
       bgPhotoStyle: parsed.bgPhotoStyle || defaults.bgPhotoStyle,
       bgPhotoUrls: parsedBgPhotoUrls,
+      bgCustomPhotos: parsedBgCustomPhotos,
+      bgCustomVideos: parsedBgCustomVideos,
       fullPagePhotoUrl: parsed.fullPagePhotoUrl || defaults.fullPagePhotoUrl,
       fullPagePhotoFit: parsed.fullPagePhotoFit || defaults.fullPagePhotoFit,
       fullPagePhotoPosX: clampNum(parsed.fullPagePhotoPosX, 0, 100, defaults.fullPagePhotoPosX),

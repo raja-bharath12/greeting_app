@@ -1,6 +1,7 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   Check,
+  Crop,
   Film,
   Image as ImageIcon,
   LayoutGrid,
@@ -10,6 +11,7 @@ import {
   RotateCcw,
   Sparkles,
   Upload,
+  X,
 } from 'lucide-react';
 import { resolveMediaUrl } from '../../services/api';
 import { PHOTO_FILTERS, getCollageGridMeta } from '../../utils/themeUtils';
@@ -41,6 +43,7 @@ export default function FullPagePhotoDragStudio({
   effectiveCfg,
   patchStudioConfig,
   onUploadBackgroundMedia,
+  onCropBackgroundPhoto,
   uploading = false,
   accentColor = '#d4af37',
 }) {
@@ -50,8 +53,46 @@ export default function FullPagePhotoDragStudio({
   const bgMode = effectiveCfg.bgMode || 'default';
   const bgPhotoStyle = effectiveCfg.bgPhotoStyle || 'single';
 
-  const photoItems = media.filter((m) => m.mediaType !== 'VIDEO');
-  const videoItems = media.filter((m) => m.mediaType === 'VIDEO');
+  const cardPhotoItems = media.filter((m) => m.mediaType !== 'VIDEO');
+  const cardVideoItems = media.filter((m) => m.mediaType === 'VIDEO');
+
+  const bgCustomPhotos = Array.isArray(effectiveCfg.bgCustomPhotos) ? effectiveCfg.bgCustomPhotos : [];
+  const bgCustomVideos = Array.isArray(effectiveCfg.bgCustomVideos) ? effectiveCfg.bgCustomVideos : [];
+
+  const photoPool = useMemo(() => {
+    const map = new Map();
+    bgCustomPhotos.forEach((url, idx) => {
+      if (url) {
+        map.set(url, { url, label: `BG #${idx + 1}`, isBgOnly: true, filterPreset: effectiveCfg.fullPagePhotoFilter || 'none' });
+      }
+    });
+    cardPhotoItems.forEach((item, idx) => {
+      if (item.mediaUrl && !map.has(item.mediaUrl)) {
+        map.set(item.mediaUrl, {
+          url: item.mediaUrl,
+          label: `Card #${idx + 1}`,
+          isBgOnly: false,
+          filterPreset: item.filterPreset || 'none',
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [bgCustomPhotos, cardPhotoItems, effectiveCfg.fullPagePhotoFilter]);
+
+  const videoPool = useMemo(() => {
+    const map = new Map();
+    bgCustomVideos.forEach((url, idx) => {
+      if (url) {
+        map.set(url, { url, label: `BG Vid #${idx + 1}`, isBgOnly: true });
+      }
+    });
+    cardVideoItems.forEach((item, idx) => {
+      if (item.mediaUrl && !map.has(item.mediaUrl)) {
+        map.set(item.mediaUrl, { url: item.mediaUrl, label: `Vid Card #${idx + 1}`, isBgOnly: false });
+      }
+    });
+    return Array.from(map.values());
+  }, [bgCustomVideos, cardVideoItems]);
 
   const selectedBgPhotoUrls =
     Array.isArray(effectiveCfg.bgPhotoUrls) && effectiveCfg.bgPhotoUrls.length > 0
@@ -90,15 +131,15 @@ export default function FullPagePhotoDragStudio({
       const fallbackUrls =
         selectedBgPhotoUrls.length > 0
           ? selectedBgPhotoUrls
-          : photoItems[0]?.mediaUrl
-          ? [photoItems[0].mediaUrl]
+          : photoPool[0]?.url
+          ? [photoPool[0].url]
           : [];
       patchStudioConfig(
         {
           bgMode: 'photo',
           bgPhotoUrls: fallbackUrls,
           fullPagePhotoUrl: effectiveCfg.fullPagePhotoUrl || fallbackUrls[0] || '',
-          fullPagePhotoFilter: effectiveCfg.fullPagePhotoFilter || photoItems[0]?.filterPreset || 'none',
+          fullPagePhotoFilter: effectiveCfg.fullPagePhotoFilter || photoPool[0]?.filterPreset || 'none',
         },
         5
       );
@@ -108,7 +149,7 @@ export default function FullPagePhotoDragStudio({
       patchStudioConfig(
         {
           bgMode: 'video',
-          fullPageVideoUrl: effectiveCfg.fullPageVideoUrl || videoItems[0]?.mediaUrl || '',
+          fullPageVideoUrl: effectiveCfg.fullPageVideoUrl || videoPool[0]?.url || '',
         },
         5
       );
@@ -117,7 +158,7 @@ export default function FullPagePhotoDragStudio({
 
   const selectPhotoBgStyle = (styleId) => {
     if (styleId === 'single') {
-      const first = activePhotoUrl || photoItems[0]?.mediaUrl || '';
+      const first = activePhotoUrl || photoPool[0]?.url || '';
       patchStudioConfig(
         {
           bgMode: 'photo',
@@ -132,8 +173,8 @@ export default function FullPagePhotoDragStudio({
     const urls =
       selectedBgPhotoUrls.length > 1
         ? selectedBgPhotoUrls
-        : photoItems.length > 0
-        ? photoItems.map((p) => p.mediaUrl)
+        : photoPool.length > 0
+        ? photoPool.map((p) => p.url)
         : selectedBgPhotoUrls;
     patchStudioConfig(
       {
@@ -146,29 +187,57 @@ export default function FullPagePhotoDragStudio({
     );
   };
 
-  const togglePhotoInBg = (item) => {
+  const togglePhotoInBg = (poolItem) => {
     if (bgPhotoStyle === 'single') {
       patchStudioConfig(
         {
           bgMode: 'photo',
           bgPhotoStyle: 'single',
-          fullPagePhotoUrl: item.mediaUrl,
-          bgPhotoUrls: [item.mediaUrl],
-          fullPagePhotoFilter: item.filterPreset || 'none',
+          fullPagePhotoUrl: poolItem.url,
+          bgPhotoUrls: [poolItem.url],
+          fullPagePhotoFilter: poolItem.filterPreset || 'none',
         },
         5
       );
       return;
     }
-    const exists = selectedBgPhotoUrls.includes(item.mediaUrl);
+    const exists = selectedBgPhotoUrls.includes(poolItem.url);
     const nextUrls = exists
-      ? selectedBgPhotoUrls.filter((u) => u !== item.mediaUrl)
-      : [...selectedBgPhotoUrls, item.mediaUrl];
+      ? selectedBgPhotoUrls.filter((u) => u !== poolItem.url)
+      : [...selectedBgPhotoUrls, poolItem.url];
     patchStudioConfig(
       {
         bgMode: 'photo',
         bgPhotoUrls: nextUrls,
         fullPagePhotoUrl: nextUrls[0] || '',
+      },
+      5
+    );
+  };
+
+  const removeCustomBgPhoto = (urlToRemove, e) => {
+    e.stopPropagation();
+    const nextCustom = bgCustomPhotos.filter((u) => u !== urlToRemove);
+    const nextUrls = selectedBgPhotoUrls.filter((u) => u !== urlToRemove);
+    const nextSingle = effectiveCfg.fullPagePhotoUrl === urlToRemove ? (nextUrls[0] || '') : effectiveCfg.fullPagePhotoUrl;
+    patchStudioConfig(
+      {
+        bgCustomPhotos: nextCustom,
+        bgPhotoUrls: nextUrls,
+        fullPagePhotoUrl: nextSingle,
+      },
+      5
+    );
+  };
+
+  const removeCustomBgVideo = (urlToRemove, e) => {
+    e.stopPropagation();
+    const nextCustom = bgCustomVideos.filter((u) => u !== urlToRemove);
+    const nextVideo = effectiveCfg.fullPageVideoUrl === urlToRemove ? (nextCustom[0] || cardVideoItems[0]?.mediaUrl || '') : effectiveCfg.fullPageVideoUrl;
+    patchStudioConfig(
+      {
+        bgCustomVideos: nextCustom,
+        fullPageVideoUrl: nextVideo,
       },
       5
     );
@@ -219,7 +288,7 @@ export default function FullPagePhotoDragStudio({
           <Maximize2 className="h-3.5 w-3.5" /> Greeting Page Background Mode
         </label>
         <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-          Choose with a checkbox: keep the Default Theme, use Single/Multiple Collage Photos, or play a Video Background.
+          Choose with a checkbox: keep the Default Theme, upload a different Photo/Collage Background, or use a Video Background.
         </p>
       </div>
 
@@ -261,12 +330,17 @@ export default function FullPagePhotoDragStudio({
       {bgMode === 'photo' && (
         <div className="space-y-3 border-t border-amber-400/20 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
-              Photo Background Layout
-            </span>
+            <div>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+                Photo Background Layout
+              </span>
+              <p className="text-[10px] text-slate-400">
+                Upload separate background photo(s) here or reuse any card photo below.
+              </p>
+            </div>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-amber-400/25">
               <Upload className="h-3.5 w-3.5" />
-              {uploading ? 'Uploading...' : '+ Upload Photo(s)'}
+              {uploading ? 'Uploading...' : '+ Upload Different BG Photo(s)'}
               <input
                 type="file"
                 accept="image/*"
@@ -300,7 +374,7 @@ export default function FullPagePhotoDragStudio({
             ))}
           </div>
 
-          {photoItems.length > 0 && (
+          {photoPool.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span>
@@ -315,51 +389,65 @@ export default function FullPagePhotoDragStudio({
                       patchStudioConfig(
                         {
                           bgMode: 'photo',
-                          bgPhotoUrls: photoItems.map((p) => p.mediaUrl),
-                          fullPagePhotoUrl: photoItems[0]?.mediaUrl || '',
+                          bgPhotoUrls: photoPool.map((p) => p.url),
+                          fullPagePhotoUrl: photoPool[0]?.url || '',
                         },
                         5
                       )
                     }
                     className="font-semibold text-amber-400 hover:underline"
                   >
-                    Select All ({photoItems.length})
+                    Select All ({photoPool.length})
                   </button>
                 )}
               </div>
 
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {photoItems.map((item, idx) => {
+                {photoPool.map((poolItem, idx) => {
                   const isSelected =
                     bgPhotoStyle === 'single'
-                      ? activePhotoUrl === item.mediaUrl
-                      : selectedBgPhotoUrls.includes(item.mediaUrl);
+                      ? activePhotoUrl === poolItem.url
+                      : selectedBgPhotoUrls.includes(poolItem.url);
                   return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => togglePhotoInBg(item)}
-                      className={`relative h-16 w-20 shrink-0 overflow-hidden rounded-xl border transition ${
-                        isSelected
-                          ? 'border-amber-400 ring-2 ring-amber-400/60'
-                          : 'border-white/15 opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      <img
-                        src={resolveMediaUrl(item.mediaUrl)}
-                        alt={`BG photo ${idx + 1}`}
-                        className="h-full w-full object-cover"
-                      />
-                      <span
-                        className={`absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded border text-[9px] font-bold ${
+                    <div key={poolItem.url + idx} className="relative shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => togglePhotoInBg(poolItem)}
+                        className={`relative h-16 w-20 overflow-hidden rounded-xl border transition ${
                           isSelected
-                            ? 'border-amber-300 bg-amber-400 text-slate-950'
-                            : 'border-white/50 bg-black/60 text-transparent'
+                            ? 'border-amber-400 ring-2 ring-amber-400/60'
+                            : 'border-white/15 opacity-75 hover:opacity-100'
                         }`}
                       >
-                        <Check className="h-3 w-3" />
-                      </span>
-                    </button>
+                        <img
+                          src={resolveMediaUrl(poolItem.url)}
+                          alt={`BG option ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                        <span
+                          className={`absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded border text-[9px] font-bold ${
+                            isSelected
+                              ? 'border-amber-300 bg-amber-400 text-slate-950'
+                              : 'border-white/50 bg-black/60 text-transparent'
+                          }`}
+                        >
+                          <Check className="h-3 w-3" />
+                        </span>
+                        <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[9px] font-semibold text-white">
+                          {poolItem.label}
+                        </span>
+                      </button>
+                      {poolItem.isBgOnly && (
+                        <button
+                          type="button"
+                          onClick={(e) => removeCustomBgPhoto(poolItem.url, e)}
+                          title="Remove background-only photo"
+                          className="absolute -left-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-white shadow hover:bg-rose-400"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -490,7 +578,16 @@ export default function FullPagePhotoDragStudio({
           )}
 
           {bgPhotoStyle === 'single' && activePhotoUrl && (
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {onCropBackgroundPhoto && (
+                <button
+                  type="button"
+                  onClick={() => onCropBackgroundPhoto(activePhotoUrl)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 hover:underline"
+                >
+                  <Crop className="h-3 w-3" /> Crop Active BG Photo
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() =>
@@ -512,12 +609,17 @@ export default function FullPagePhotoDragStudio({
       {bgMode === 'video' && (
         <div className="space-y-3 border-t border-amber-400/20 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
-              Full-Page Video Background
-            </span>
+            <div>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+                Full-Page Video Background
+              </span>
+              <p className="text-[10px] text-slate-400">
+                Upload a dedicated background video without adding it to memory cards, or pick any video card.
+              </p>
+            </div>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-amber-400/25">
               <Upload className="h-3.5 w-3.5" />
-              {uploading ? 'Uploading...' : '+ Upload Background Video'}
+              {uploading ? 'Uploading...' : '+ Upload Different BG Video'}
               <input
                 type="file"
                 accept="video/*,.mp4,.mov,.webm,.m4v"
@@ -533,31 +635,42 @@ export default function FullPagePhotoDragStudio({
             </label>
           </div>
 
-          {videoItems.length > 0 && (
+          {videoPool.length > 0 && (
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              {videoItems.map((item, idx) => {
-                const selected = activeVideoUrl === item.mediaUrl;
+              {videoPool.map((poolItem, idx) => {
+                const selected = activeVideoUrl === poolItem.url;
                 return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => patchStudioConfig({ bgMode: 'video', fullPageVideoUrl: item.mediaUrl }, 5)}
-                    className={`relative h-14 w-24 shrink-0 overflow-hidden rounded-xl border transition ${
-                      selected
-                        ? 'border-amber-400 ring-2 ring-amber-400/60'
-                        : 'border-white/15 opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <video
-                      src={resolveMediaUrl(item.mediaUrl)}
-                      muted
-                      playsInline
-                      className="h-full w-full object-cover"
-                    />
-                    <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[9px] font-bold text-white">
-                      {selected ? '✓ Active Video' : `Video #${idx + 1}`}
-                    </span>
-                  </button>
+                  <div key={poolItem.url + idx} className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => patchStudioConfig({ bgMode: 'video', fullPageVideoUrl: poolItem.url }, 5)}
+                      className={`relative h-14 w-24 overflow-hidden rounded-xl border transition ${
+                        selected
+                          ? 'border-amber-400 ring-2 ring-amber-400/60'
+                          : 'border-white/15 opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <video
+                        src={resolveMediaUrl(poolItem.url)}
+                        muted
+                        playsInline
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[9px] font-bold text-white">
+                        {selected ? '✓ Active' : poolItem.label}
+                      </span>
+                    </button>
+                    {poolItem.isBgOnly && (
+                      <button
+                        type="button"
+                        onClick={(e) => removeCustomBgVideo(poolItem.url, e)}
+                        title="Remove background-only video"
+                        className="absolute -left-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-white shadow hover:bg-rose-400"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
