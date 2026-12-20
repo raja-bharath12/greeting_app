@@ -141,10 +141,7 @@ export default function ThemesPage() {
 
         <button
           type="button"
-          onClick={() => {
-            updateDraft({}, { unlockStep: 2 });
-            navigate('/customize?step=2');
-          }}
+          onClick={() => navigate('/customize?step=1')}
           className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-5 py-2.5 text-xs font-bold text-white shadow-glow hover:opacity-95"
         >
           <SlidersHorizontal className="h-4 w-4" /> Open Custom Theme Mixer
@@ -163,10 +160,7 @@ export default function ThemesPage() {
           </div>
           <button
             type="button"
-            onClick={() => {
-              updateDraft({}, { unlockStep: 2 });
-              navigate('/customize?step=2');
-            }}
+            onClick={() => navigate('/customize?step=1')}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-3 py-2 text-[11px] font-bold text-white shadow-glow"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" /> Mixer
