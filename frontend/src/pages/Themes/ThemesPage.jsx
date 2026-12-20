@@ -1,12 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { Search, SlidersHorizontal, Sparkles, X, Flame, Sun, Lightbulb, Star, Snowflake, ShieldCheck, Maximize2, Check, Eye } from 'lucide-react';
 import TemplateCoverflowCarousel from '../../components/GreetingEditor/TemplateCoverflowCarousel';
 import GreetingExperiencePlayer from '../../components/Animations/GreetingExperiencePlayer';
 import { wishoraApi } from '../../services/api';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { EMOTION_OPTIONS, getGeneralThemes, parseThemeConfig } from '../../utils/themeUtils';
+import { EMOTION_OPTIONS, REVEAL_TYPES, getGeneralThemes, parseThemeConfig } from '../../utils/themeUtils';
+
+const OPENING_EFFECT_ICONS = {
+  CANDLE_LIGHT_UP: Flame,
+  SUNRISE_DAWN: Sun,
+  BULB_GLOW: Lightbulb,
+  CANDLE_BLOW_WISH: Flame,
+  FIREWORK_IGNITE: Sparkles,
+  DIYA_AURA: Flame,
+  CONSTELLATION_CONNECT: Star,
+  CURTAIN_SPOTLIGHT: Maximize2,
+  FROST_MELT: Snowflake,
+  WAX_ENVELOPE_GLOW: ShieldCheck,
+};
 
 export default function ThemesPage() {
   const [searchParams] = useSearchParams();
@@ -21,6 +34,8 @@ export default function ThemesPage() {
   const [experienceFilter, setExperienceFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewTheme, setPreviewTheme] = useState(null);
+  const [previewOpeningMode, setPreviewOpeningMode] = useState(false);
+  const [chosenReveal, setChosenReveal] = useState('');
   const { draft, updateDraft, resetDraftWith } = useGreetingDraft();
   const navigate = useNavigate();
 
@@ -74,8 +89,12 @@ export default function ThemesPage() {
     );
   }, [themes, searchQuery, isMobile, mobileScope]);
 
+  const activeRevealType =
+    chosenReveal || draft.surpriseRevealType || 'CANDLE_LIGHT_UP';
+
   const selectTheme = (theme) => {
     const cfg = parseThemeConfig(theme.configJson);
+    const resolvedReveal = chosenReveal || cfg.recommendedReveal || 'CANDLE_LIGHT_UP';
     const themePatch = {
       occasionId: theme.occasionId,
       occasionSlug: theme.occasionSlug || '',
@@ -84,8 +103,8 @@ export default function ThemesPage() {
       themeName: theme.name,
       themeConfigJson: theme.configJson,
       customThemeConfigJson: '',
-      experienceType: theme.experienceType,
-      surpriseRevealType: cfg.recommendedReveal || 'GIFT_BOX',
+      experienceType: theme.experienceType === 'CINEMATIC' ? 'CINEMATIC' : 'INTERACTIVE',
+      surpriseRevealType: resolvedReveal,
       musicId: theme.recommendedMusicId || 1,
     };
     if (draft.themeId !== theme.id) {
@@ -94,6 +113,18 @@ export default function ThemesPage() {
       updateDraft(themePatch, { step: 1, unlockStep: 2 });
     }
     navigate('/customize?step=2');
+  };
+
+  const handlePickOpeningEffect = (revId) => {
+    setChosenReveal(revId);
+    updateDraft({ surpriseRevealType: revId, experienceType: 'INTERACTIVE' });
+  };
+
+  const handleTestEffectLive = () => {
+    const sample = filteredThemes[0] || themes[0];
+    if (!sample) return;
+    setPreviewOpeningMode(true);
+    setPreviewTheme(sample);
   };
 
   return (
@@ -320,13 +351,78 @@ export default function ThemesPage() {
           themes={filteredThemes}
           selectedThemeId={draft.themeId}
           onSelectTheme={selectTheme}
-          onPreviewTheme={setPreviewTheme}
+          onPreviewTheme={(t) => {
+            setPreviewOpeningMode(false);
+            setPreviewTheme(t);
+          }}
           hideOccasionStrip
           size="large"
           occasionLabelOverride={isMobile && mobileScope === 'general' ? 'General Theme' : ''}
           useButtonLabel={isMobile ? 'Use Theme → Step 2' : ''}
         />
       )}
+
+      {/* Special Effect When Opening the Greeting (Always visible on Theme Selection page) */}
+      <section className="rounded-3xl border border-amber-400/25 bg-white/65 dark:bg-white/[0.03] p-4 sm:p-6 backdrop-blur-xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-500">
+              <Sparkles className="h-3.5 w-3.5" /> Special Opening Effect
+            </p>
+            <h2 className="mt-1 font-serif text-xl sm:text-2xl font-bold">
+              Choose How Your Greeting Opens
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+              Pick the interactive lighting or animation shown when your recipient first opens the greeting link.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleTestEffectLive}
+            disabled={filteredThemes.length === 0 && themes.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/45 bg-amber-400/15 px-4 py-2 text-xs font-bold text-amber-600 dark:text-amber-300 transition hover:bg-amber-400/25 disabled:opacity-50"
+          >
+            <Eye className="h-3.5 w-3.5" /> Preview Effect
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {REVEAL_TYPES.map((rev) => {
+            const Icon = OPENING_EFFECT_ICONS[rev.id] || Sparkles;
+            const active = activeRevealType === rev.id;
+            return (
+              <button
+                key={rev.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handlePickOpeningEffect(rev.id)}
+                className={`rounded-2xl border p-3 text-left transition ${
+                  active
+                    ? 'border-amber-400 bg-amber-400/15 ring-2 ring-amber-400/40 shadow-sm'
+                    : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/[0.02] hover:border-amber-400/50'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${
+                      active
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-amber-400/10 text-amber-500 dark:text-amber-300'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  {active && <Check className="h-4 w-4 shrink-0 text-amber-500 dark:text-amber-300" />}
+                </div>
+                <p className="mt-2 text-xs font-bold leading-snug">{rev.label}</p>
+                <p className="mt-0.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400 line-clamp-2">
+                  {rev.desc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {previewTheme && (
         <div
@@ -338,7 +434,15 @@ export default function ThemesPage() {
               <div className="text-xs font-semibold">
                 Previewing <span className="text-amber-300">{previewTheme.name}</span> • {previewTheme.occasionName}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpeningMode((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-400/15 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-400/25"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {previewOpeningMode ? 'Show Open Card' : 'See Opening Effect'}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -361,7 +465,8 @@ export default function ThemesPage() {
               </div>
             </div>
             <GreetingExperiencePlayer
-              autoStartReveal
+              key={`${previewTheme.id}-${previewOpeningMode ? 'open' : 'card'}-${activeRevealType}`}
+              autoStartReveal={!previewOpeningMode}
               allowReactions={false}
               greeting={{
                 recipientName: 'Your Loved One',
@@ -369,8 +474,8 @@ export default function ThemesPage() {
                 occasionSlug: previewTheme.occasionSlug || '',
                 occasionName: previewTheme.occasionName,
                 themeName: previewTheme.name,
-                experienceType: previewTheme.experienceType,
-                surpriseRevealType: parseThemeConfig(previewTheme.configJson).recommendedReveal,
+                experienceType: 'INTERACTIVE',
+                surpriseRevealType: chosenReveal || parseThemeConfig(previewTheme.configJson).recommendedReveal || 'CANDLE_LIGHT_UP',
                 themeConfigJson: previewTheme.configJson,
                 stickersJson: JSON.stringify([previewTheme.occasionName, previewTheme.name]),
                 message: `Live preview of the "${previewTheme.name}" theme. Customise its 3D scene, motif artwork, layout, palette, and photos in the Studio!`,

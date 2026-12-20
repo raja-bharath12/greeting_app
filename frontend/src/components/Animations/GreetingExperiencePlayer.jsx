@@ -80,8 +80,11 @@ export default function GreetingExperiencePlayer({
   const { updateDraft } = useGreetingDraft();
   const navigate = useNavigate();
 
+  const hasOpeningEffect = Boolean(
+    greeting.surpriseRevealType && greeting.surpriseRevealType !== 'NONE'
+  );
   const [revealed, setRevealed] = useState(
-    autoStartReveal || greeting.experienceType === 'CLASSIC'
+    autoStartReveal || (!hasOpeningEffect && greeting.experienceType === 'CLASSIC')
   );
   const [activeSlide, setActiveSlide] = useState(0);
   const [storyTab, setStoryTab] = useState('letter');

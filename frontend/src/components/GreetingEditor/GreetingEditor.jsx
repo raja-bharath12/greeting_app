@@ -1679,74 +1679,8 @@ export default function GreetingEditor() {
                 }}
               />
 
-              {/* Experience Mode & Surprise Opening Ritual */}
+              {/* Surprise Opening Ritual */}
               <div className="space-y-4 border-t border-slate-200 dark:border-white/10 pt-5">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-amber-500 mb-2">
-                    Experience Mode
-                  </label>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {[
-                      { id: 'CLASSIC', title: 'Classic', desc: 'Opens directly into card, music & photo gallery.' },
-                      { id: 'INTERACTIVE', title: 'Interactive', desc: 'Surprise reveal ritual, 3D scene & secret note.' },
-                      { id: 'CINEMATIC', title: 'Cinematic', desc: 'Personal voice note + downloadable MP4 video render.' },
-                    ].map((exp) => (
-                      <button
-                        key={exp.id}
-                        type="button"
-                        onClick={() => updateDraft({ experienceType: exp.id }, { step: 3 })}
-                        className={`rounded-2xl border p-3.5 text-left transition ${
-                          draft.experienceType === exp.id
-                            ? 'border-amber-400 bg-amber-400/15 shadow-glow'
-                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
-                        }`}
-                      >
-                        <p className="font-semibold text-sm">{exp.title}</p>
-                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{exp.desc}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {draft.experienceType === 'CINEMATIC' && (
-                  <div className="grid gap-3 sm:grid-cols-3 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4">
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Resolution</label>
-                      <select
-                        value={draft.videoResolution}
-                        onChange={(e) => updateDraft({ videoResolution: e.target.value }, { step: 3 })}
-                        className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                      >
-                        <option value="720p">720p HD</option>
-                        <option value="1080p">1080p Full HD</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Format</label>
-                      <select
-                        value={draft.videoAspectRatio}
-                        onChange={(e) => updateDraft({ videoAspectRatio: e.target.value }, { step: 3 })}
-                        className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                      >
-                        <option value="16:9">Landscape (16:9)</option>
-                        <option value="9:16">Vertical / Story (9:16)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Duration (sec)</label>
-                      <select
-                        value={draft.durationSeconds}
-                        onChange={(e) => updateDraft({ durationSeconds: Number(e.target.value) }, { step: 3 })}
-                        className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                      >
-                        <option value={15}>15 seconds</option>
-                        <option value={30}>30 seconds</option>
-                        <option value={45}>45 seconds</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
-
                 <div>
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div>
