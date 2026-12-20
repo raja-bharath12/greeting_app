@@ -18,7 +18,6 @@ const WatchGreetingPage = lazy(() => import('./pages/WatchGreeting/WatchGreeting
 const AuthPage = lazy(() => import('./pages/Auth/AuthPage'));
 const AccountPage = lazy(() => import('./pages/Account/AccountPage'));
 const AdminPage = lazy(() => import('./pages/Admin/AdminPage'));
-const RemindersPage = lazy(() => import('./pages/Reminders/RemindersPage'));
 
 function RouteLoader() {
   return (
@@ -160,7 +159,6 @@ function AppShell() {
             <Route path="/customize" element={<RequireAuth><CustomizePage /></RequireAuth>} />
             <Route path="/preview" element={<RequireAuth><PreviewPage /></RequireAuth>} />
             <Route path="/my-greetings" element={<RequireAuth><MyGreetingsPage /></RequireAuth>} />
-            <Route path="/reminders" element={<RequireAuth><RemindersPage /></RequireAuth>} />
             <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
             <Route path="/admin" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
             <Route path="*" element={<Navigate to="/" replace />} />

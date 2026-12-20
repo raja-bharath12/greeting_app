@@ -52,7 +52,6 @@ export default function Navbar() {
           <NavLink to="/themes" className={navLinkClass}>Themes</NavLink>
           <NavLink to="/customize" className={navLinkClass}>Greeting Studio</NavLink>
           <NavLink to="/my-greetings" className={navLinkClass}>My Greetings</NavLink>
-          <NavLink to="/reminders" className={navLinkClass}>Reminders</NavLink>
           {user?.role === 'ADMIN' && (
             <NavLink to="/admin" className={navLinkClass}>
               <span className="inline-flex items-center gap-1"><Shield className="h-3.5 w-3.5" /> Admin</span>
@@ -162,7 +161,6 @@ export default function Navbar() {
           )}
           <Link onClick={() => { resetDraft(); setMobileOpen(false); }} to="/occasions" className="block py-1.5 text-sm font-semibold text-rose-500">+ Start New Greeting</Link>
           <Link onClick={() => setMobileOpen(false)} to="/my-greetings" className="block py-1.5 text-sm font-medium">My Greetings</Link>
-          <Link onClick={() => setMobileOpen(false)} to="/reminders" className="block py-1.5 text-sm font-medium">Reminders</Link>
           {user ? (
             <>
               <button

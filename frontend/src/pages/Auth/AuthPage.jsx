@@ -104,8 +104,8 @@ const SHOWCASE_HIGHLIGHTS = [
   },
   {
     icon: BarChart3,
-    title: 'Live Opens & Smart Reminders',
-    desc: 'Track views, collect guest RSVPs, and save cherished dates.',
+    title: 'Live Opens & Instant Replies',
+    desc: 'Track views, collect guest RSVPs, and get reply notifications.',
   },
 ];
 
@@ -639,8 +639,8 @@ export default function AuthPage() {
                   {isForgot
                     ? 'Enter your email for a 6-digit verification code and set a new password.'
                     : isRegister
-                    ? 'Save drafts, track live open counts, and sync celebration reminders.'
-                    : 'Sign in to access saved greetings, open analytics, and reminders.'}
+                    ? 'Save drafts, track live open counts, and receive instant replies.'
+                    : 'Sign in to access saved greetings, open analytics, and replies.'}
                 </p>
               </div>
 

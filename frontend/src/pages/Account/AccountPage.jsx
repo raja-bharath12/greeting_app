@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { User, Lock, Eye, EyeOff, CheckCircle2, LogOut, Sparkles, Bell } from 'lucide-react';
+import { User, Lock, Eye, EyeOff, CheckCircle2, LogOut, Sparkles } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
 export default function AccountPage() {
@@ -117,12 +117,6 @@ export default function AccountPage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 px-3.5 py-2 text-xs font-semibold hover:bg-white/10"
           >
             <Sparkles className="h-3.5 w-3.5 text-amber-400" /> My Greetings
-          </Link>
-          <Link
-            to="/reminders"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 px-3.5 py-2 text-xs font-semibold hover:bg-white/10"
-          >
-            <Bell className="h-3.5 w-3.5 text-amber-400" /> Reminders
           </Link>
           <button
             type="button"

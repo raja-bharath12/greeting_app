@@ -127,10 +127,6 @@ export const wishoraApi = {
   submitRsvp: (slug, payload) =>
     api.post(`/api/public/greetings/${slug}/rsvp`, payload).then((r) => r.data),
 
-  getReminders: () => api.get('/api/reminders').then((r) => r.data),
-  createReminder: (payload) => api.post('/api/reminders', payload).then((r) => r.data),
-  deleteReminder: (id) => api.delete(`/api/reminders/${id}`).then((r) => r.data),
-
   getNotifications: () => api.get('/api/notifications').then((r) => r.data),
   markNotificationsRead: (payload = null) => {
     const body =

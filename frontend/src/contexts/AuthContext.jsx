@@ -16,27 +16,6 @@ async function syncGuestWorkToAccount() {
   } catch {
     // Non-fatal: keep guest links intact if network sync fails
   }
-
-  try {
-    const rawReminders = JSON.parse(localStorage.getItem('wishora_local_reminders') || '[]');
-    if (Array.isArray(rawReminders) && rawReminders.length > 0) {
-      for (const rem of rawReminders) {
-        if (rem?.personName && rem?.occasionName && rem?.celebrationDate) {
-          await wishoraApi.createReminder({
-            personName: rem.personName,
-            relationship: rem.relationship || 'Friend',
-            occasionName: rem.occasionName,
-            celebrationDate: rem.celebrationDate,
-            remindDaysBefore: Number(rem.remindDaysBefore) || 3,
-            notes: rem.notes || '',
-          });
-        }
-      }
-      localStorage.removeItem('wishora_local_reminders');
-    }
-  } catch {
-    // Non-fatal
-  }
 }
 
 export function AuthProvider({ children }) {

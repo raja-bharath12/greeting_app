@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Check, Sparkles, Hand } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, Sparkles, Hand, Eye } from 'lucide-react';
 import OccasionMotifOverlay from '../Animations/OccasionMotifOverlay';
 import { isLightColor, parseThemeConfig } from '../../utils/themeUtils';
 
@@ -8,6 +8,11 @@ export default function TemplateCoverflowCarousel({
   occasions = [],
   selectedThemeId,
   onSelectTheme,
+  onPreviewTheme = null,
+  hideOccasionStrip = false,
+  size = 'compact',
+  useButtonLabel = '',
+  occasionLabelOverride = '',
 }) {
   const stageRef = useRef(null);
   const pointerRef = useRef({ active: false, pointerId: null, startX: 0, moved: false });
@@ -19,9 +24,9 @@ export default function TemplateCoverflowCarousel({
   const [isDragging, setIsDragging] = useState(false);
 
   const visibleThemes = useMemo(() => {
-    if (occasionFilter === 'ALL') return themes;
+    if (hideOccasionStrip || occasionFilter === 'ALL') return themes;
     return themes.filter((t) => Number(t.occasionId) === Number(occasionFilter));
-  }, [themes, occasionFilter]);
+  }, [themes, occasionFilter, hideOccasionStrip]);
 
   // Keep activeIndex aligned when filtered list or selectedThemeId updates
   useEffect(() => {
@@ -52,14 +57,31 @@ export default function TemplateCoverflowCarousel({
 
   const len = visibleThemes.length;
 
+  const isLarge = size === 'large';
+
   const cardW = useMemo(() => {
+    if (isLarge) {
+      if (stageWidth < 420) return Math.max(220, Math.min(266, Math.round(stageWidth * 0.7)));
+      if (stageWidth < 680) return Math.max(250, Math.min(310, Math.round(stageWidth * 0.56)));
+      if (stageWidth < 1040) return Math.min(350, Math.round(stageWidth * 0.44));
+      return Math.min(410, Math.round(stageWidth * 0.31));
+    }
     if (stageWidth < 400) return Math.max(196, Math.min(244, Math.round(stageWidth * 0.64)));
     if (stageWidth < 660) return Math.max(226, Math.min(268, Math.round(stageWidth * 0.54)));
     return Math.min(310, Math.round(stageWidth * 0.42));
-  }, [stageWidth]);
+  }, [stageWidth, isLarge]);
 
-  const cardH = stageWidth < 420 ? 276 : 300;
-  const stepX = Math.round(cardW * 0.68);
+  const cardH = isLarge
+    ? stageWidth < 440
+      ? 340
+      : stageWidth < 768
+      ? 380
+      : 425
+    : stageWidth < 420
+    ? 276
+    : 300;
+  const stepX = Math.round(cardW * (isLarge ? 0.74 : 0.68));
+  const maxVisibleOffset = isLarge && stageWidth >= 960 ? 2.65 : 2.35;
   const wrapCards = len >= 3;
 
   const stepTo = (nextIdx) => {
@@ -121,33 +143,35 @@ export default function TemplateCoverflowCarousel({
   return (
     <div className="space-y-4">
       {/* Occasion Scope Strip (General across all occasions by default) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scrollbar">
-        <button
-          type="button"
-          onClick={() => setOccasionFilter('ALL')}
-          className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-            occasionFilter === 'ALL'
-              ? 'bg-amber-400 text-slate-950 shadow-sm'
-              : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
-          }`}
-        >
-          All Templates ({themes.length})
-        </button>
-        {occasions.map((occ) => (
+      {!hideOccasionStrip && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scrollbar">
           <button
-            key={occ.id}
             type="button"
-            onClick={() => setOccasionFilter(String(occ.id))}
+            onClick={() => setOccasionFilter('ALL')}
             className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-              String(occasionFilter) === String(occ.id)
+              occasionFilter === 'ALL'
                 ? 'bg-amber-400 text-slate-950 shadow-sm'
                 : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
             }`}
           >
-            {occ.name}
+            All Templates ({themes.length})
           </button>
-        ))}
-      </div>
+          {occasions.map((occ) => (
+            <button
+              key={occ.id}
+              type="button"
+              onClick={() => setOccasionFilter(String(occ.id))}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                String(occasionFilter) === String(occ.id)
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
+              }`}
+            >
+              {occ.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Floating Bidirectional Coverflow Stage */}
       {len === 0 ? (
@@ -169,7 +193,7 @@ export default function TemplateCoverflowCarousel({
             tabIndex={0}
             aria-label="Draggable greeting template carousel"
             className="relative w-full overflow-hidden rounded-3xl border border-slate-200/80 dark:border-white/10 bg-gradient-to-b from-white/5 to-black/20 touch-pan-y cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-amber-400/40"
-            style={{ height: cardH + 46, perspective: '1100px' }}
+            style={{ height: cardH + (isLarge ? 72 : 46), perspective: isLarge ? '1300px' : '1100px' }}
           >
             {visibleThemes.map((t, idx) => {
               let rel = idx - virtualIdx;
@@ -178,12 +202,12 @@ export default function TemplateCoverflowCarousel({
                 while (rel < -len / 2) rel += len;
               }
               const absRel = Math.abs(rel);
-              if (absRel > 2.35) return null;
+              if (absRel > maxVisibleOffset) return null;
 
               const tx = rel * stepX;
-              const scale = Math.max(0.58, 1 - absRel * 0.21);
-              const rotateY = Math.max(-24, Math.min(24, -rel * 16));
-              const opacity = absRel > 2.1 ? 0 : Math.max(0.28, 1 - absRel * 0.32);
+              const scale = Math.max(0.56, 1 - absRel * (isLarge ? 0.19 : 0.21));
+              const rotateY = Math.max(-26, Math.min(26, -rel * 15));
+              const opacity = absRel > maxVisibleOffset - 0.2 ? 0 : Math.max(0.28, 1 - absRel * 0.29);
               const zIndex = 30 - Math.round(absRel * 10);
               const isCenter = idx === activeIndex && !isDragging;
               const isApplied = Number(selectedThemeId) === Number(t.id);
@@ -231,7 +255,7 @@ export default function TemplateCoverflowCarousel({
                       className="rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase border backdrop-blur-sm"
                       style={{ borderColor: `${cfg.accent}77`, color: cfg.accent }}
                     >
-                      {t.occasionName} • {t.experienceType}
+                      {occasionLabelOverride || t.occasionName} • {t.experienceType}
                     </span>
                     {isApplied && (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-slate-950">
@@ -241,10 +265,13 @@ export default function TemplateCoverflowCarousel({
                   </div>
 
                   <div className="relative z-10 space-y-1.5 my-auto py-2">
-                    <h3 className="text-xl sm:text-2xl font-bold leading-tight" style={{ fontFamily: cfg.font }}>
+                    <h3
+                      className={`${isLarge ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'} font-bold leading-tight`}
+                      style={{ fontFamily: cfg.font }}
+                    >
                       {t.name}
                     </h3>
-                    <p className="text-xs opacity-85 line-clamp-2 font-sans">
+                    <p className={`${isLarge ? 'text-xs sm:text-sm line-clamp-3' : 'text-xs line-clamp-2'} opacity-85 font-sans`}>
                       {t.description}
                     </p>
                     <div className="pt-1 flex flex-wrap gap-1 text-[10px] font-sans">
@@ -254,20 +281,38 @@ export default function TemplateCoverflowCarousel({
                       <span className="rounded bg-black/30 px-2 py-0.5 text-white backdrop-blur-sm">
                         {cfg.cardStyle}
                       </span>
+                      {isLarge && cfg.layout && (
+                        <span className="rounded bg-black/30 px-2 py-0.5 text-white backdrop-blur-sm">
+                          {cfg.layout}
+                        </span>
+                      )}
                     </div>
                   </div>
 
                   <div className="relative z-10 pt-1">
                     {isCenter ? (
-                      <button
-                        type="button"
-                        data-card-action="true"
-                        onClick={() => onSelectTheme(t)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 shadow-md hover:bg-amber-300 transition"
-                      >
-                        <Sparkles className="h-3.5 w-3.5" />
-                        {isApplied ? 'Continue with Template' : 'Use This Template'}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {onPreviewTheme && (
+                          <button
+                            type="button"
+                            data-card-action="true"
+                            onClick={() => onPreviewTheme(t)}
+                            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-black/45 px-3 py-2 text-xs font-semibold text-white backdrop-blur-sm hover:bg-black/65 transition"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Preview
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-card-action="true"
+                          onClick={() => onSelectTheme(t)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 shadow-md hover:bg-amber-300 transition"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          {useButtonLabel || (isApplied ? 'Continue with Template' : 'Use This Template')}
+                        </button>
+                      </div>
                     ) : (
                       <span className="inline-block text-[11px] font-semibold opacity-80">
                         Tap to center →
@@ -286,18 +331,22 @@ export default function TemplateCoverflowCarousel({
                   data-card-action="true"
                   onClick={() => stepTo(activeIndex - 1)}
                   aria-label="Previous template"
-                  className="absolute left-2.5 top-1/2 z-40 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white backdrop-blur-md hover:bg-amber-400 hover:text-slate-950 transition shadow-lg"
+                  className={`absolute left-3 top-1/2 z-40 -translate-y-1/2 flex ${
+                    isLarge ? 'h-11 w-11' : 'h-9 w-9'
+                  } items-center justify-center rounded-full border border-white/25 bg-black/60 text-white backdrop-blur-md hover:bg-amber-400 hover:text-slate-950 transition shadow-lg`}
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <ChevronLeft className={isLarge ? 'h-5 w-5' : 'h-4 w-4'} />
                 </button>
                 <button
                   type="button"
                   data-card-action="true"
                   onClick={() => stepTo(activeIndex + 1)}
                   aria-label="Next template"
-                  className="absolute right-2.5 top-1/2 z-40 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white backdrop-blur-md hover:bg-amber-400 hover:text-slate-950 transition shadow-lg"
+                  className={`absolute right-3 top-1/2 z-40 -translate-y-1/2 flex ${
+                    isLarge ? 'h-11 w-11' : 'h-9 w-9'
+                  } items-center justify-center rounded-full border border-white/25 bg-black/60 text-white backdrop-blur-md hover:bg-amber-400 hover:text-slate-950 transition shadow-lg`}
                 >
-                  <ChevronRight className="h-4 w-4" />
+                  <ChevronRight className={isLarge ? 'h-5 w-5' : 'h-4 w-4'} />
                 </button>
               </>
             )}

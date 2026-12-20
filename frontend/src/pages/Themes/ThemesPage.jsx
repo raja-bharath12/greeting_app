@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import ThemeCard from '../../components/ThemeCard/ThemeCard';
+import TemplateCoverflowCarousel from '../../components/GreetingEditor/TemplateCoverflowCarousel';
 import GreetingExperiencePlayer from '../../components/Animations/GreetingExperiencePlayer';
 import { wishoraApi } from '../../services/api';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
@@ -292,7 +292,7 @@ export default function ThemesPage() {
               <option value="">All Modes</option>
               <option value="CLASSIC">Classic</option>
               <option value="INTERACTIVE">Interactive</option>
-              <option value="CINEMATIC">Cinematic AI</option>
+              <option value="CINEMATIC">Cinematic</option>
             </select>
 
             <div className="relative">
@@ -316,19 +316,16 @@ export default function ThemesPage() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filteredThemes.map((t) => (
-            <ThemeCard
-              key={t.id}
-              theme={t}
-              selected={draft.themeId === t.id}
-              onSelect={selectTheme}
-              onPreview={setPreviewTheme}
-              occasionLabelOverride={isMobile && mobileScope === 'general' ? 'General Theme' : ''}
-              selectLabel={isMobile ? 'Use Theme → Step 2' : ''}
-            />
-          ))}
-        </div>
+        <TemplateCoverflowCarousel
+          themes={filteredThemes}
+          selectedThemeId={draft.themeId}
+          onSelectTheme={selectTheme}
+          onPreviewTheme={setPreviewTheme}
+          hideOccasionStrip
+          size="large"
+          occasionLabelOverride={isMobile && mobileScope === 'general' ? 'General Theme' : ''}
+          useButtonLabel={isMobile ? 'Use Theme → Step 2' : ''}
+        />
       )}
 
       {previewTheme && (

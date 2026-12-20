@@ -179,7 +179,7 @@ export default function WatchGreetingPage() {
             }
             className="mt-5 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold hover:bg-white/20 transition"
           >
-            <CalendarPlus className="h-4 w-4" style={{ color: cfg.accent }} /> Add Unlock Reminder (.ics)
+            <CalendarPlus className="h-4 w-4" style={{ color: cfg.accent }} /> Save Unlock Date (.ics)
           </button>
         </div>
       </div>
