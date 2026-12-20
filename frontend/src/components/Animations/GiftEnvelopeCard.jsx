@@ -66,11 +66,12 @@ export default function GiftEnvelopeCard({ giftConfig, accent, safePalette }) {
         <motion.div
           initial={{ opacity: 0, scale: 0.92 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="rounded-2xl border-2 p-5 text-center backdrop-blur-md space-y-3 shadow-2xl"
+          className="rounded-2xl border-2 p-5 text-center backdrop-blur-[2px] space-y-3 shadow-2xl"
           style={{
             borderColor: accent,
             background: safePalette.safeSurface,
             color: safePalette.primaryText,
+            textShadow: safePalette.textShadow,
           }}
         >
           <p className="text-[11px] font-bold uppercase tracking-widest" style={{ color: accent }}>

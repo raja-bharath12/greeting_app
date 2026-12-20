@@ -130,23 +130,29 @@ export function getSafeTextPalette(cfg) {
       lightBg: true,
       primaryText: '#0f172a',
       mutedText: '#334155',
-      safeSurface: highContrast ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.78)',
-      safeBorder: 'rgba(15, 23, 42, 0.14)',
+      safeSurface: highContrast ? 'rgba(255, 255, 255, 0.82)' : 'rgba(255, 255, 255, 0.14)',
+      safeBorder: 'rgba(15, 23, 42, 0.2)',
+      textShadow: highContrast
+        ? 'none'
+        : '0 1px 12px rgba(255, 255, 255, 0.92), 0 0 3px rgba(255, 255, 255, 0.95)',
       scrimOverlay: highContrast
-        ? 'radial-gradient(circle at 50% 45%, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.12) 70%)'
-        : 'radial-gradient(circle at 50% 45%, rgba(255,255,255,0.28) 0%, transparent 72%)',
+        ? 'radial-gradient(circle at 50% 45%, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.1) 70%)'
+        : 'radial-gradient(circle at 50% 45%, rgba(255,255,255,0.12) 0%, transparent 65%)',
     };
   }
 
   return {
     lightBg: false,
     primaryText: '#f8fafc',
-    mutedText: '#cbd5e1',
-    safeSurface: highContrast ? 'rgba(9, 9, 15, 0.84)' : 'rgba(13, 11, 22, 0.64)',
-    safeBorder: `${cfg.accent}44`,
+    mutedText: '#e2e8f0',
+    safeSurface: highContrast ? 'rgba(9, 9, 15, 0.72)' : 'rgba(10, 8, 18, 0.12)',
+    safeBorder: `${cfg.accent}55`,
+    textShadow: highContrast
+      ? '0 1px 4px rgba(0, 0, 0, 0.45)'
+      : '0 2px 14px rgba(0, 0, 0, 0.82), 0 1px 3px rgba(0, 0, 0, 0.7)',
     scrimOverlay: highContrast
-      ? 'radial-gradient(circle at 50% 45%, rgba(5,5,12,0.72) 0%, rgba(5,5,12,0.22) 72%)'
-      : 'radial-gradient(circle at 50% 45%, rgba(8,6,18,0.42) 0%, transparent 72%)',
+      ? 'radial-gradient(circle at 50% 45%, rgba(5,5,12,0.58) 0%, rgba(5,5,12,0.16) 72%)'
+      : 'radial-gradient(circle at 50% 45%, rgba(8,6,18,0.12) 0%, transparent 65%)',
   };
 }
 
@@ -188,7 +194,7 @@ export const PARALLAX_OPTIONS = [
 ];
 
 export const SAFE_ZONE_OPTIONS = [
-  { id: 'adaptive', label: 'Adaptive Safe-Zone Scrim' },
+  { id: 'adaptive', label: 'Transparent Glass (Photo & 3D Visible)' },
   { id: 'high-contrast', label: 'Maximum Contrast Lock' },
 ];
 

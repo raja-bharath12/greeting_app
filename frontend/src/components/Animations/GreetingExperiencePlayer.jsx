@@ -42,23 +42,23 @@ function formatVoiceTime(sec) {
 function getMessageCardClasses(cardStyle, lightBg) {
   switch (cardStyle) {
     case 'royal-frame':
-      return 'rounded-3xl border-2 backdrop-blur-xl shadow-2xl';
+      return 'rounded-3xl border-2 backdrop-blur-[2px] shadow-2xl';
     case 'polaroid':
-      return 'rounded-2xl bg-white text-slate-900 border-8 border-white shadow-2xl -rotate-[0.5deg]';
+      return 'rounded-2xl border-4 backdrop-blur-[2px] shadow-2xl -rotate-[0.5deg]';
     case 'neon-cyber':
-      return 'rounded-3xl border-2 bg-slate-950/85 backdrop-blur-xl text-slate-50';
+      return 'rounded-3xl border-2 backdrop-blur-[2px] shadow-2xl';
     case 'editorial':
       return lightBg
-        ? 'rounded-2xl border-y-2 border-slate-900/25 backdrop-blur-lg'
-        : 'rounded-2xl border-y-2 border-white/25 backdrop-blur-lg';
+        ? 'rounded-2xl border-y-2 border-slate-900/30 backdrop-blur-[2px]'
+        : 'rounded-2xl border-y-2 border-white/30 backdrop-blur-[2px]';
     case 'parchment':
       return lightBg
-        ? 'rounded-2xl border border-amber-900/20 bg-amber-50/95 text-stone-900 shadow-xl'
-        : 'rounded-2xl border border-amber-200/25 bg-stone-900/85 text-amber-50 shadow-xl';
+        ? 'rounded-2xl border border-amber-900/30 backdrop-blur-[2px] shadow-xl'
+        : 'rounded-2xl border border-amber-200/40 backdrop-blur-[2px] shadow-xl';
     case 'cinema-letterbox':
-      return 'rounded-xl border border-white/20 bg-black/75 text-slate-100 backdrop-blur-xl shadow-2xl';
+      return 'rounded-xl border border-white/30 backdrop-blur-[2px] shadow-2xl';
     default:
-      return 'rounded-3xl border backdrop-blur-xl shadow-xl';
+      return 'rounded-3xl border backdrop-blur-[2px] shadow-xl';
   }
 }
 
@@ -431,13 +431,25 @@ export default function GreetingExperiencePlayer({
   const isSplit = !compact && cfg.layout === 'split-showcase' && showTopCarousel;
 
   const cardDynamicStyle = {
-    ...(cfg.cardStyle !== 'polaroid' && cfg.cardStyle !== 'parchment' && cfg.cardStyle !== 'cinema-letterbox'
-      ? { background: safePalette.safeSurface, borderColor: safePalette.safeBorder }
-      : {}),
+    background: safePalette.safeSurface,
+    borderColor:
+      cfg.cardStyle === 'polaroid'
+        ? lightBg
+          ? 'rgba(15, 23, 42, 0.25)'
+          : 'rgba(255, 255, 255, 0.65)'
+        : cfg.cardStyle === 'parchment'
+        ? lightBg
+          ? 'rgba(120, 53, 15, 0.3)'
+          : 'rgba(253, 230, 138, 0.42)'
+        : cfg.cardStyle === 'cinema-letterbox'
+        ? 'rgba(255, 255, 255, 0.28)'
+        : safePalette.safeBorder,
+    color: safePalette.primaryText,
+    textShadow: safePalette.textShadow,
     ...(cfg.cardStyle === 'royal-frame'
-      ? { borderColor: cfg.accent, boxShadow: `0 0 40px ${cfg.accent}28` }
+      ? { borderColor: cfg.accent, boxShadow: `0 0 36px ${cfg.accent}24` }
       : cfg.cardStyle === 'neon-cyber'
-      ? { borderColor: cfg.accent, boxShadow: `0 0 32px ${cfg.accent}44, inset 0 0 24px ${cfg.secondary || cfg.accent}18` }
+      ? { borderColor: cfg.accent, boxShadow: `0 0 28px ${cfg.accent}40, inset 0 0 20px ${cfg.secondary || cfg.accent}14` }
       : {}),
   };
 
@@ -746,7 +758,7 @@ export default function GreetingExperiencePlayer({
             )}
 
             {/* Header */}
-            <div className={isMarquee ? 'py-3 border-y border-white/15' : ''}>
+            <div className={isMarquee ? 'py-3 border-y border-white/15' : ''} style={{ textShadow: safePalette.textShadow }}>
               <motion.p
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 0.95 }}
@@ -1035,11 +1047,12 @@ export default function GreetingExperiencePlayer({
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ delay: idx * 0.08 }}
-                          className="rounded-2xl border p-4 text-left backdrop-blur-md"
+                          className="rounded-2xl border p-4 text-left backdrop-blur-[2px]"
                           style={{
                             background: safePalette.safeSurface,
                             borderColor: safePalette.safeBorder,
                             color: safePalette.primaryText,
+                            textShadow: safePalette.textShadow,
                           }}
                         >
                           {ch.date && (
@@ -1075,8 +1088,8 @@ export default function GreetingExperiencePlayer({
                       setSecretUnlocked(true);
                       fireBurst();
                     }}
-                    className="inline-flex items-center gap-2 rounded-2xl border border-dashed px-5 py-3 text-xs font-semibold transition hover:scale-105 backdrop-blur-md"
-                    style={{ borderColor: cfg.accent, color: cfg.accent, background: safePalette.safeSurface }}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-dashed px-5 py-3 text-xs font-semibold transition hover:scale-105 backdrop-blur-[2px]"
+                    style={{ borderColor: cfg.accent, color: cfg.accent, background: safePalette.safeSurface, textShadow: safePalette.textShadow }}
                   >
                     <Lock className="h-4 w-4" /> Tap to Reveal Secret P.S. Message
                   </button>
@@ -1084,8 +1097,8 @@ export default function GreetingExperiencePlayer({
                   <motion.div
                     initial={{ opacity: 0, scale: 0.94 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    className="rounded-2xl border p-4 text-sm font-sans backdrop-blur-md"
-                    style={{ borderColor: `${cfg.accent}66`, background: safePalette.safeSurface }}
+                    className="rounded-2xl border p-4 text-sm font-sans backdrop-blur-[2px]"
+                    style={{ borderColor: `${cfg.accent}66`, background: safePalette.safeSurface, color: safePalette.primaryText, textShadow: safePalette.textShadow }}
                   >
                     <div
                       className="mb-1 flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-wider"
@@ -1122,7 +1135,7 @@ export default function GreetingExperiencePlayer({
             )}
 
             {/* Sender Signoff — Only the Name (no platform logo/watermark) */}
-            <div className="pt-2">
+            <div className="pt-2" style={{ textShadow: safePalette.textShadow }}>
               <p className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest opacity-80">
                 <Heart className="h-3.5 w-3.5 text-rose-400" /> With warmth from
               </p>

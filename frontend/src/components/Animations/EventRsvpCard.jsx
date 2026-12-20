@@ -71,11 +71,12 @@ export default function EventRsvpCard({
 
   return (
     <div
-      className="mx-auto max-w-xl rounded-2xl border p-5 text-left font-sans backdrop-blur-md space-y-4"
+      className="mx-auto max-w-xl rounded-2xl border p-5 text-left font-sans backdrop-blur-[2px] space-y-4"
       style={{
         background: safePalette.safeSurface,
         borderColor: safePalette.safeBorder,
         color: safePalette.primaryText,
+        textShadow: safePalette.textShadow,
       }}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">

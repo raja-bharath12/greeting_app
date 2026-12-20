@@ -1266,8 +1266,11 @@ public class OfflineExportService {
     // =========================================================================
     private String buildOfflineHtmlDocument(String pageTitle, ThemePalette p, String escapedJsonPayload) {
         String textColor = p.lightBg ? "#0f172a" : "#ffffff";
-        String surfaceBg = p.lightBg ? "rgba(255,255,255,0.82)" : "rgba(15,23,42,0.72)";
-        String borderCol = p.lightBg ? "rgba(15,23,42,0.14)" : "rgba(255,255,255,0.16)";
+        String surfaceBg = p.lightBg ? "rgba(255,255,255,0.14)" : "rgba(10,8,18,0.14)";
+        String borderCol = p.lightBg ? "rgba(15,23,42,0.2)" : "rgba(255,255,255,0.24)";
+        String textShadow = p.lightBg
+                ? "0 1px 12px rgba(255,255,255,0.9)"
+                : "0 2px 14px rgba(0,0,0,0.82)";
         return """
                 <!DOCTYPE html>
                 <html lang="en">
@@ -1336,9 +1339,10 @@ public class OfflineExportService {
                     .reveal-box:hover { transform: translateY(-4px) scale(1.02); }
                     .reveal-emoji { font-size: 64px; line-height: 1; margin-bottom: 14px; }
                     .card {
-                      background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--accent) 40%%, transparent);
-                      border-radius: 26px; padding: 28px 24px; backdrop-filter: blur(14px);
-                      box-shadow: 0 22px 54px rgba(0,0,0,0.28); margin-bottom: 22px;
+                      background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--accent) 45%%, transparent);
+                      border-radius: 26px; padding: 28px 24px; backdrop-filter: blur(2px);
+                      box-shadow: 0 18px 46px rgba(0,0,0,0.18); margin-bottom: 22px;
+                      text-shadow: %s;
                     }
                     .center { text-align: center; }
                     h1 {
@@ -1872,6 +1876,7 @@ public class OfflineExportService {
                 textColor,
                 surfaceBg,
                 borderCol,
+                textShadow,
                 escapedJsonPayload
         );
     }

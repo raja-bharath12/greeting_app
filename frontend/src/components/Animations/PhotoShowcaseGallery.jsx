@@ -359,13 +359,14 @@ export default function PhotoShowcaseGallery({
                     />
                   </div>
                   <div
-                    className={`rounded-2xl border p-4 text-left backdrop-blur-md ${
+                    className={`rounded-2xl border p-4 text-left backdrop-blur-[2px] ${
                       isLeft ? 'sm:text-left' : 'sm:text-right'
                     }`}
                     style={{
                       background: safePalette.safeSurface,
                       borderColor: safePalette.safeBorder,
                       color: safePalette.primaryText,
+                      textShadow: safePalette.textShadow,
                     }}
                   >
                     <span
