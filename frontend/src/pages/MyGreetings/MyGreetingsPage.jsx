@@ -1,21 +1,79 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, ExternalLink, Trash2, Edit3, Ban, Plus, Sparkles, MessageCircleHeart, Copy, Check, Users, Bell, Download } from 'lucide-react';
+import QRCode from 'qrcode';
+import {
+  Eye, ExternalLink, Trash2, Edit3, Ban, Plus, Sparkles, MessageCircleHeart, Copy, Check,
+  Users, Bell, Download, Search, QrCode, CopyPlus, Share2, X, Clock
+} from 'lucide-react';
 import { wishoraApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 import { useNotifications } from '../../contexts/NotificationContext';
 import DownloadKeepsakeModal from '../../components/GreetingEditor/DownloadKeepsakeModal';
 
+function buildDraftFromGreeting(g, { asDuplicate = false } = {}) {
+  return {
+    ...(asDuplicate ? { id: null } : { id: g.id }),
+    occasionId: g.occasionId,
+    occasionSlug: g.occasionSlug || '',
+    occasionName: g.occasionName,
+    customOccasionName: '',
+    themeId: g.themeId,
+    themeName: g.themeName,
+    themeConfigJson: g.themeConfigJson,
+    customThemeConfigJson: g.customThemeConfigJson || '',
+    musicId: g.musicId,
+    musicTitle: g.musicTitle,
+    musicAudioUrl: g.musicAudioUrl,
+    customMusicUrl: g.customMusicUrl || '',
+    customMusicTitle: g.customMusicTitle || '',
+    musicStartSec: g.musicStartSec ?? 0,
+    musicDurationSec: g.musicDurationSec ?? 30,
+    voiceId: g.voiceId || 'en-IN-female',
+    voiceAudioUrl: g.voiceAudioUrl || '',
+    customVoiceUrl: g.customVoiceUrl || '',
+    voiceNarrationEnabled: Boolean(g.voiceNarrationEnabled),
+    recipientName: asDuplicate ? '' : g.recipientName,
+    senderName: g.senderName,
+    relationship: g.relationship,
+    tone: g.tone,
+    language: g.language,
+    emotion: g.emotion,
+    message: g.message,
+    secretMessage: g.secretMessage || '',
+    surpriseRevealType: g.surpriseRevealType,
+    experienceType: g.experienceType,
+    media: g.media || [],
+    chaptersJson: g.chaptersJson || '[]',
+    stickersJson: g.stickersJson || '[]',
+    eventConfigJson: g.eventConfigJson || '',
+    giftConfigJson: g.giftConfigJson || '',
+    maxUnlockedStep: 7,
+    changedSteps: {
+      1: true,
+      2: Boolean(g.customThemeConfigJson || (g.stickersJson && g.stickersJson !== '[]')),
+      3: asDuplicate ? false : Boolean(g.recipientName && g.senderName),
+      4: Boolean(g.message && g.message.trim()),
+      5: Boolean(g.media && g.media.length > 0),
+      6: Boolean(g.customMusicUrl || g.musicAudioUrl || g.customVoiceUrl || g.voiceAudioUrl),
+      7: asDuplicate ? false : Boolean(g.status === 'PUBLISHED' || g.scheduledAt),
+    },
+  };
+}
+
 export default function MyGreetingsPage() {
   const { user } = useAuth();
-  const { updateDraft, resetDraft } = useGreetingDraft();
+  const { updateDraft, resetDraft, resetDraftWith } = useGreetingDraft();
   const { items: notificationItems, unreadCount, openInbox, lastLiveEventAt } = useNotifications();
   const [greetings, setGreetings] = useState([]);
   const [recentLinks, setRecentLinks] = useState([]);
   const [copiedSlug, setCopiedSlug] = useState('');
   const [downloadGreeting, setDownloadGreeting] = useState(null);
   const [expandedOpensId, setExpandedOpensId] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [qrModal, setQrModal] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
@@ -124,58 +182,63 @@ export default function MyGreetingsPage() {
     );
   }
 
-  const handleEdit = (g) => {
-    updateDraft({
-      id: g.id,
-      occasionId: g.occasionId,
-      occasionSlug: g.occasionSlug || '',
-      occasionName: g.occasionName,
-      customOccasionName: '',
-      themeId: g.themeId,
-      themeName: g.themeName,
-      themeConfigJson: g.themeConfigJson,
-      customThemeConfigJson: g.customThemeConfigJson || '',
-      musicId: g.musicId,
-      musicTitle: g.musicTitle,
-      musicAudioUrl: g.musicAudioUrl,
-      customMusicUrl: g.customMusicUrl || '',
-      customMusicTitle: g.customMusicTitle || '',
-      musicStartSec: g.musicStartSec ?? 0,
-      musicDurationSec: g.musicDurationSec ?? 30,
-      voiceId: g.voiceId || 'en-IN-female',
-      voiceAudioUrl: g.voiceAudioUrl || '',
-      customVoiceUrl: g.customVoiceUrl || '',
-      voiceNarrationEnabled: Boolean(g.voiceNarrationEnabled),
-      recipientName: g.recipientName,
-      senderName: g.senderName,
-      relationship: g.relationship,
-      tone: g.tone,
-      language: g.language,
-      emotion: g.emotion,
-      message: g.message,
-      secretMessage: g.secretMessage || '',
-      surpriseRevealType: g.surpriseRevealType,
-      experienceType: g.experienceType,
-      media: g.media || [],
-      chaptersJson: g.chaptersJson || '[]',
-      stickersJson: g.stickersJson || '[]',
-      eventConfigJson: g.eventConfigJson || '',
-      giftConfigJson: g.giftConfigJson || '',
-      maxUnlockedStep: 7,
-      changedSteps: {
-        1: true,
-        2: Boolean(g.customThemeConfigJson || (g.stickersJson && g.stickersJson !== '[]')),
-        3: Boolean(g.recipientName && g.senderName),
-        4: Boolean(g.message && g.message.trim()),
-        5: Boolean(g.media && g.media.length > 0),
-        6: Boolean(g.customMusicUrl || g.musicAudioUrl || g.customVoiceUrl || g.voiceAudioUrl),
-        7: Boolean(g.status === 'PUBLISHED' || g.scheduledAt),
-      },
+  const filteredGreetings = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return greetings.filter((g) => {
+      const isScheduled = Boolean(g.scheduledAt) && new Date(g.scheduledAt) > new Date();
+      if (statusFilter === 'PUBLISHED' && (g.blocked || g.status !== 'PUBLISHED')) return false;
+      if (statusFilter === 'DRAFT' && (g.blocked || g.status !== 'DRAFT')) return false;
+      if (statusFilter === 'SCHEDULED' && (g.blocked || !isScheduled)) return false;
+      if (statusFilter === 'BLOCKED' && !g.blocked) return false;
+      if (!q) return true;
+      return (
+        (g.recipientName || '').toLowerCase().includes(q) ||
+        (g.occasionName || '').toLowerCase().includes(q) ||
+        (g.themeName || '').toLowerCase().includes(q) ||
+        (g.message || '').toLowerCase().includes(q) ||
+        (g.sharedLink?.slug || '').toLowerCase().includes(q)
+      );
     });
+  }, [greetings, searchQuery, statusFilter]);
+
+  const totalOpens = useMemo(
+    () => greetings.reduce((sum, g) => sum + (g.sharedLink?.openCount || 0), 0),
+    [greetings]
+  );
+
+  const openQrForGreeting = async (g) => {
+    if (!g?.sharedLink?.slug) return;
+    const shareUrl = `${window.location.origin}/g/${g.sharedLink.slug}`;
+    try {
+      const dataUrl = await QRCode.toDataURL(shareUrl, { width: 280, margin: 2 });
+      setQrModal({
+        recipientName: g.recipientName,
+        occasionName: g.occasionName,
+        slug: g.sharedLink.slug,
+        shareUrl,
+        dataUrl,
+      });
+    } catch {
+      // Ignore QR error
+    }
+  };
+
+  const handleEdit = (g) => {
+    updateDraft(buildDraftFromGreeting(g, { asDuplicate: false }));
     navigate('/customize');
   };
 
+  const handleDuplicate = (g) => {
+    resetDraftWith(buildDraftFromGreeting(g, { asDuplicate: true }), { step: 3, unlockStep: 7 });
+    navigate('/customize?step=3');
+  };
+
   const handleDelete = async (id) => {
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      return;
+    }
+    setConfirmDeleteId(null);
     await wishoraApi.deleteGreeting(id);
     load();
   };
@@ -186,7 +249,7 @@ export default function MyGreetingsPage() {
   };
 
   return (
-    <div className="wishora-shell py-8 sm:py-12 space-y-8">
+    <div className="wishora-shell py-8 sm:py-12 space-y-6 sm:space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-amber-500">
@@ -224,20 +287,93 @@ export default function MyGreetingsPage() {
         </div>
       </div>
 
+      {!loading && greetings.length > 0 && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-white/[0.03] p-3 sm:p-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'ALL', label: `All (${greetings.length})` },
+              { id: 'PUBLISHED', label: 'Published' },
+              { id: 'DRAFT', label: 'Drafts' },
+              { id: 'SCHEDULED', label: 'Scheduled' },
+              ...(greetings.some((g) => g.blocked) ? [{ id: 'BLOCKED', label: 'Blocked' }] : []),
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  statusFilter === tab.id
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'border border-slate-200 dark:border-white/15 hover:bg-white/10'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+            <span className="ml-1 hidden md:inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/15 px-2.5 py-1 text-[11px] text-slate-400">
+              <Eye className="h-3 w-3 text-amber-400" /> {totalOpens} total opens
+            </span>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name, occasion, slug..."
+              className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 pl-8 pr-8 py-2 text-xs focus:border-amber-400 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[...Array(3)].map((_, i) => <div key={i} className="h-48 animate-pulse rounded-2xl bg-white/5" />)}
         </div>
       ) : greetings.length === 0 ? (
-        <div className="glass-panel rounded-3xl p-12 text-center">
+        <div className="glass-panel rounded-3xl p-12 text-center space-y-4">
           <p className="text-sm text-slate-500 dark:text-slate-400">
             You haven&apos;t created any greetings yet. Start crafting your first surprise!
           </p>
+          <Link
+            to="/occasions"
+            onClick={() => resetDraft()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-bold text-slate-950"
+          >
+            <Plus className="h-4 w-4" /> Craft First Greeting
+          </Link>
+        </div>
+      ) : filteredGreetings.length === 0 ? (
+        <div className="glass-panel rounded-3xl p-10 text-center space-y-3">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            No greetings match your current filter or search.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setStatusFilter('ALL');
+            }}
+            className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold hover:bg-white/10"
+          >
+            Clear Filters
+          </button>
         </div>
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {greetings.map((g) => {
+          {filteredGreetings.map((g) => {
             const unreadForCard = notificationItems.filter((n) => n.greetingId === g.id && !n.seenBySender).length;
+            const isScheduledFuture = Boolean(g.scheduledAt) && new Date(g.scheduledAt) > new Date();
             return (
             <div key={g.id} className="glass-panel rounded-3xl p-5 flex flex-col justify-between">
               <div>
@@ -251,10 +387,20 @@ export default function MyGreetingsPage() {
                         {unreadForCard} new
                       </span>
                     )}
+                    {isScheduledFuture && (
+                      <span
+                        title={`Unlocks ${new Date(g.scheduledAt).toLocaleString()}`}
+                        className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-400"
+                      >
+                        <Clock className="h-2.5 w-2.5" /> Scheduled
+                      </span>
+                    )}
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         g.blocked
                           ? 'bg-rose-500/15 text-rose-500 dark:text-rose-300'
+                          : g.status === 'PUBLISHED'
+                          ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-300'
                           : 'bg-white/10'
                       }`}
                     >
@@ -386,7 +532,29 @@ export default function MyGreetingsPage() {
                   </div>
                 )}
 
-                <div className="flex items-center gap-2">
+                  {!g.blocked && g.sharedLink && !g.sharedLink.revoked && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <a
+                        href={`https://wa.me/?text=${encodeURIComponent(
+                          `Hey ${g.recipientName}, I crafted a special ${g.occasionName || 'celebration'} greeting for you! Open it here: ${window.location.origin}/share/${g.sharedLink.slug}`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 px-3 py-1.5 text-[11px] font-semibold text-emerald-500 dark:text-emerald-300 hover:bg-emerald-500/25 transition"
+                      >
+                        <Share2 className="h-3.5 w-3.5" /> WhatsApp
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => openQrForGreeting(g)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 px-3 py-1.5 text-[11px] font-semibold hover:bg-white/10 transition"
+                      >
+                        <QrCode className="h-3.5 w-3.5 text-amber-400" /> QR Code
+                      </button>
+                    </div>
+                  )}
+
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => openInbox(g.id)}
@@ -414,6 +582,16 @@ export default function MyGreetingsPage() {
                       <Edit3 className="h-3.5 w-3.5" /> Edit
                     </button>
                   )}
+                  {!g.blocked && (
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicate(g)}
+                      className="rounded-xl border border-slate-200 dark:border-white/15 p-2 hover:bg-white/10"
+                      title="Reuse design as a new greeting for someone else"
+                    >
+                      <CopyPlus className="h-3.5 w-3.5 text-amber-400" />
+                    </button>
+                  )}
                   {!g.blocked && g.sharedLink && !g.sharedLink.revoked && (
                     <button
                       type="button"
@@ -424,15 +602,34 @@ export default function MyGreetingsPage() {
                       <Ban className="h-3.5 w-3.5" />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(g.id)}
-                    className={`rounded-xl border border-rose-500/30 p-2 text-rose-400 hover:bg-rose-500/10 ${g.blocked ? 'flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold' : ''}`}
-                    title="Delete greeting"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {g.blocked && <span>Delete Blocked Greeting</span>}
-                  </button>
+                  {confirmDeleteId === g.id ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(g.id)}
+                        className="rounded-xl bg-rose-500 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-rose-600"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-xl border border-white/15 px-2 py-2 text-[11px]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(g.id)}
+                      className={`rounded-xl border border-rose-500/30 p-2 text-rose-400 hover:bg-rose-500/10 ${g.blocked ? 'flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold' : ''}`}
+                      title="Delete greeting"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {g.blocked && <span>Delete Blocked Greeting</span>}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -447,6 +644,53 @@ export default function MyGreetingsPage() {
         greeting={downloadGreeting}
         preferOwnerEndpoint
       />
+
+      {qrModal && (
+        <div
+          onClick={() => setQrModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-sm rounded-3xl border border-white/15 bg-slate-950 p-6 text-center text-white shadow-2xl space-y-4"
+          >
+            <button
+              type="button"
+              onClick={() => setQrModal(null)}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <div>
+              <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold">
+                {qrModal.occasionName}
+              </p>
+              <h3 className="mt-1 font-serif text-xl font-bold">For {qrModal.recipientName}</h3>
+            </div>
+            <div className="mx-auto inline-block rounded-2xl bg-white p-3">
+              <img src={qrModal.dataUrl} alt="Greeting QR" className="h-44 w-44" />
+            </div>
+            <p className="text-xs text-slate-400 truncate">{qrModal.shareUrl}</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => copyShareUrl(qrModal.slug)}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 py-2 text-xs font-semibold hover:bg-white/10"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {copiedSlug === qrModal.slug ? 'Copied!' : 'Copy Link'}
+              </button>
+              <a
+                href={qrModal.dataUrl}
+                download={`wishora-qr-${qrModal.slug}.png`}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 py-2 text-xs font-bold text-slate-950"
+              >
+                <Download className="h-3.5 w-3.5" /> Save QR
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

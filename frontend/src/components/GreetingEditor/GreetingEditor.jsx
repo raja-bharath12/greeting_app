@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Palette, Sliders, User, MessageSquare, Image as ImageIcon, Music, Sparkles,
   Wand2, RefreshCw, Languages, Upload, ArrowUp, ArrowDown, ArrowRight, Trash2, Lock, Crop, Maximize2,
-  Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, RotateCcw, ShieldCheck, Volume2, X
+  Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, RotateCcw, ShieldCheck, Volume2, X,
+  Monitor, Smartphone, ChevronDown, Gift, Flame, Layers, Timer, Mail, KeyRound
 } from 'lucide-react';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -180,6 +181,79 @@ function VoicePresetPicker({
   );
 }
 
+const REVEAL_ICON_MAP = {
+  GIFT_BOX: Gift,
+  CANDLES: Flame,
+  DIYA_LIGHT: Sparkles,
+  SCRATCH_CARD: Layers,
+  COUNTDOWN_POP: Timer,
+  WAX_SEAL: ShieldCheck,
+  ENVELOPE: Mail,
+  CURTAIN: Maximize2,
+  HEART_LOCK: KeyRound,
+};
+
+function PhotoLayoutWireframe({ layoutId }) {
+  const box = 'w-12 h-8 shrink-0 rounded border border-current/25 bg-black/15 dark:bg-white/[0.04] p-1 flex items-center justify-center overflow-hidden';
+  if (layoutId === 'polaroid-scatter') {
+    return (
+      <div className={`${box} gap-1`}>
+        <span className="h-5 w-3.5 rounded-[2px] border border-current/45 bg-current/10 -rotate-6" />
+        <span className="h-5 w-3.5 rounded-[2px] border border-current/60 bg-current/15 rotate-6 translate-y-0.5" />
+      </div>
+    );
+  }
+  if (layoutId === 'bento-collage') {
+    return (
+      <div className={`${box} grid grid-cols-3 gap-0.5`}>
+        <span className="col-span-2 h-full rounded-[2px] bg-current/25 border border-current/40" />
+        <div className="flex flex-col gap-0.5 h-full">
+          <span className="flex-1 rounded-[2px] bg-current/20" />
+          <span className="flex-1 rounded-[2px] bg-current/15" />
+        </div>
+      </div>
+    );
+  }
+  if (layoutId === 'filmstrip-reel') {
+    return (
+      <div className={`${box} flex-col justify-between px-0.5 py-0.5`}>
+        <div className="w-full flex justify-between px-0.5"><span className="h-0.5 w-1 bg-current/50" /><span className="h-0.5 w-1 bg-current/50" /><span className="h-0.5 w-1 bg-current/50" /></div>
+        <div className="w-full flex gap-0.5 px-0.5"><span className="h-3 flex-1 bg-current/25 rounded-[1px]" /><span className="h-3 flex-1 bg-current/25 rounded-[1px]" /></div>
+        <div className="w-full flex justify-between px-0.5"><span className="h-0.5 w-1 bg-current/50" /><span className="h-0.5 w-1 bg-current/50" /><span className="h-0.5 w-1 bg-current/50" /></div>
+      </div>
+    );
+  }
+  if (layoutId === 'arch-gallery') {
+    return (
+      <div className={`${box} gap-1`}>
+        <span className="h-5 w-3 rounded-t-full border border-current/55 bg-current/15" />
+        <span className="h-5 w-3 rounded-t-full border border-current/55 bg-current/15" />
+      </div>
+    );
+  }
+  if (layoutId === 'timeline-zig') {
+    return (
+      <div className={`${box} relative`}>
+        <span className="h-full w-[1px] bg-current/45" />
+        <span className="absolute left-1.5 top-1 h-2 w-3 rounded-[1px] bg-current/30" />
+        <span className="absolute right-1.5 bottom-1 h-2 w-3 rounded-[1px] bg-current/30" />
+      </div>
+    );
+  }
+  if (layoutId === 'full-page-stage') {
+    return (
+      <div className={`${box} p-0.5`}>
+        <span className="h-full w-full rounded-[2px] border border-current/50 bg-current/20" />
+      </div>
+    );
+  }
+  return (
+    <div className={`${box}`}>
+      <span className="h-5 w-7 rounded-[2px] border border-current/55 bg-current/20" />
+    </div>
+  );
+}
+
 const STEPS = [
   { id: 1, label: 'Occasion & Theme', shortLabel: 'Occasion', icon: Palette },
   { id: 2, label: 'Theme Mixer', shortLabel: 'Mixer', icon: Sliders },
@@ -251,6 +325,55 @@ export default function GreetingEditor() {
   const [previewRevealMode, setPreviewRevealMode] = useState(false);
   const [previewResetKey, setPreviewResetKey] = useState(0);
   const [showSafeZoneGuide, setShowSafeZoneGuide] = useState(false);
+  const [previewDevice, setPreviewDevice] = useState('desktop');
+  const previewScrollRef = useRef(null);
+
+  // Easy UX mode, tabs & collapsible sections
+  const [studioMode, setStudioMode] = useState(() => {
+    try {
+      return localStorage.getItem('wishora_studio_mode') === 'pro' ? 'pro' : 'simple';
+    } catch {
+      return 'simple';
+    }
+  });
+  const [photoStudioTab, setPhotoStudioTab] = useState('memories');
+  const [confirmResetDraft, setConfirmResetDraft] = useState(false);
+  const [showStep3Badges, setShowStep3Badges] = useState(false);
+  const [showStep4Chapters, setShowStep4Chapters] = useState(false);
+  const [showStep7Advanced, setShowStep7Advanced] = useState(false);
+
+  const toggleStudioMode = (mode) => {
+    setStudioMode(mode);
+    const isPro = mode === 'pro';
+    setShowStep3Badges(isPro);
+    setShowStep4Chapters(isPro);
+    setShowStep7Advanced(isPro);
+    try {
+      localStorage.setItem('wishora_studio_mode', mode);
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const scrollPreviewTo = (target = 'hero') => {
+    const container = previewScrollRef.current;
+    if (!container) return;
+    if (target === 'hero') {
+      container.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const galleryEl = container.querySelector('#wishora-photo-gallery');
+    if (galleryEl) {
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = galleryEl.getBoundingClientRect();
+      container.scrollTo({
+        top: Math.max(0, container.scrollTop + (targetRect.top - containerRect.top) - 10),
+        behavior: 'smooth',
+      });
+    } else {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    }
+  };
 
   // Stickers & Chapters inputs
   const [customSticker, setCustomSticker] = useState('');
@@ -1235,18 +1358,18 @@ export default function GreetingEditor() {
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-500 dark:text-emerald-300">
+                <Check className="h-2.5 w-2.5" /> {draft.id && draftSaved ? 'Cloud Saved' : 'Auto-Saved Locally'}
+              </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-amber-400" /> Current Step
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" /> Changed (Green)
+                <span className="h-2 w-2 rounded-full bg-emerald-400" /> Changed
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-slate-400" /> Unchanged Defaults
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Lock className="h-3 w-3" /> Complete Step {maxUnlockedStep} to unlock next
+                <Lock className="h-3 w-3" /> Complete Step {maxUnlockedStep} to unlock
               </span>
             </div>
           </div>
@@ -1357,16 +1480,34 @@ export default function GreetingEditor() {
                     Design &amp; Personalise Your Experience
                   </h1>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> Current
+                <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-500 dark:text-emerald-300">
+                    <Check className="h-2.5 w-2.5" /> {draft.id && draftSaved ? 'Saved' : 'Auto-Saved'}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Changed
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Lock className="h-2.5 w-2.5" /> Step {maxUnlockedStep}/7
-                  </span>
+                  <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/15 bg-white/50 dark:bg-white/[0.04] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleStudioMode('simple')}
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                        studioMode === 'simple'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-500 dark:text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Quick
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleStudioMode('pro')}
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                        studioMode === 'pro'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-500 dark:text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Pro
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1451,25 +1592,45 @@ export default function GreetingEditor() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {(draft.id || draft.recipientName || draft.senderName || draft.message || draft.media?.length > 0 || draft.customMusicUrl || draft.customVoiceUrl) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const baseOcc = occasions.find((o) => Number(o.id) === Number(draft.occasionId));
-                        resetDraftWith({
-                          occasionId: draft.occasionId,
-                          occasionSlug: baseOcc?.slug || draft.occasionSlug,
-                          occasionName: baseOcc?.name || draft.occasionName,
-                          customOccasionName: '',
-                          themeId: draft.themeId,
-                          themeName: draft.themeName,
-                          themeConfigJson: draft.themeConfigJson,
-                        }, { step: 1, unlockStep: 2 });
-                        clearLocalEditorState();
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/20"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> Reset Data
-                    </button>
+                    confirmResetDraft ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmResetDraft(false);
+                            const baseOcc = occasions.find((o) => Number(o.id) === Number(draft.occasionId));
+                            resetDraftWith({
+                              occasionId: draft.occasionId,
+                              occasionSlug: baseOcc?.slug || draft.occasionSlug,
+                              occasionName: baseOcc?.name || draft.occasionName,
+                              customOccasionName: '',
+                              themeId: draft.themeId,
+                              themeName: draft.themeName,
+                              themeConfigJson: draft.themeConfigJson,
+                            }, { step: 1, unlockStep: 2 });
+                            clearLocalEditorState();
+                          }}
+                          className="rounded-xl bg-rose-500 px-3 py-2 text-xs font-bold text-white hover:bg-rose-600"
+                        >
+                          Confirm Reset
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetDraft(false)}
+                          className="rounded-xl border border-slate-200 dark:border-white/15 px-2.5 py-2 text-xs font-semibold hover:bg-white/10"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmResetDraft(true)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Start Over
+                      </button>
+                    )
                   )}
                   <button
                     type="button"
@@ -1658,6 +1819,7 @@ export default function GreetingEditor() {
               baseConfigJson={draft.themeConfigJson}
               customConfigJson={draft.customThemeConfigJson}
               onChangeCustomConfig={(json) => updateDraft({ customThemeConfigJson: json }, { step: 2 })}
+              easyMode={studioMode === 'simple'}
               onReset={() => {
                 updateDraft({ customThemeConfigJson: '' });
                 markStepChanged(2, false);
@@ -1796,46 +1958,66 @@ export default function GreetingEditor() {
                 </div>
               </div>
 
-              {/* Celebration Sticker Badges */}
-              <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-white/10 p-4">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Celebration Sticker Badges (Shown on Hero Card)
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {STICKER_PRESETS.map((st) => {
-                    const active = stickers.includes(st);
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => toggleSticker(st)}
-                        className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                          active
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
-                        }`}
-                      >
-                        {active ? '✓ ' : '+ '}
-                        {st}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    value={customSticker}
-                    onChange={(e) => setCustomSticker(e.target.value)}
-                    placeholder="Add custom badge (e.g., Happy 25th!)"
-                    className="flex-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+              {/* Celebration Sticker Badges (Collapsible in Quick Mode) */}
+              <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowStep3Badges((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+                >
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      Optional: Hero Sticker Badges ({stickers.length} added)
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Add playful badges like &ldquo;Happy 25th!&rdquo; or &ldquo;Best Ever&rdquo; above the title
+                    </p>
+                  </div>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-amber-400 transition-transform ${
+                      showStep3Badges || stickers.length > 0 ? 'rotate-180' : ''
+                    }`}
                   />
-                  <button
-                    type="button"
-                    onClick={addCustomSticker}
-                    className="inline-flex items-center gap-1 rounded-xl bg-slate-900 dark:bg-white px-3 py-2 text-xs font-semibold text-white dark:text-slate-950"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Add Badge
-                  </button>
-                </div>
+                </button>
+                {(showStep3Badges || stickers.length > 0) && (
+                  <div className="space-y-3 border-t border-slate-200 dark:border-white/10 p-4">
+                    <div className="flex flex-wrap gap-1.5">
+                      {STICKER_PRESETS.map((st) => {
+                        const active = stickers.includes(st);
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => toggleSticker(st)}
+                            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                              active
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
+                            }`}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {st}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        value={customSticker}
+                        onChange={(e) => setCustomSticker(e.target.value)}
+                        placeholder="Add custom badge (e.g., Happy 25th!)"
+                        className="flex-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={addCustomSticker}
+                        className="inline-flex items-center gap-1 rounded-xl bg-slate-900 dark:bg-white px-3 py-2 text-xs font-semibold text-white dark:text-slate-950"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Add Badge
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1888,13 +2070,25 @@ export default function GreetingEditor() {
                 </button>
               </div>
 
-              <textarea
-                rows={5}
-                value={draft.message}
-                onChange={(e) => updateDraft({ message: e.target.value }, { step: 4 })}
-                placeholder={`Write a memorable ${draft.occasionName} message for ${draft.recipientName || 'them'}...`}
-                className="w-full rounded-2xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 p-4 text-sm leading-relaxed focus:border-amber-400 focus:outline-none"
-              />
+              <div className="space-y-1.5">
+                <textarea
+                  rows={5}
+                  value={draft.message}
+                  onChange={(e) => updateDraft({ message: e.target.value }, { step: 4 })}
+                  placeholder={`Write a memorable ${draft.occasionName} message for ${draft.recipientName || 'them'}...`}
+                  className="w-full rounded-2xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 p-4 text-sm leading-relaxed focus:border-amber-400 focus:outline-none"
+                />
+                {(() => {
+                  const words = draft.message.trim() ? draft.message.trim().split(/\s+/).length : 0;
+                  const readSec = Math.max(5, Math.round(words / 2.4));
+                  return (
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                      <span>{words} words • {draft.message.length} chars</span>
+                      {words > 0 && <span>~{readSec}s narration read time</span>}
+                    </div>
+                  );
+                })()}
+              </div>
 
               <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
@@ -1908,57 +2102,72 @@ export default function GreetingEditor() {
                 />
               </div>
 
-              {/* Interactive Story Chapters */}
-              <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-white/10 p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-500">
-                  <BookOpen className="h-3.5 w-3.5" /> Interactive Memory Chapters ({chapters.length})
-                </div>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <input
-                    value={newChapter.title}
-                    onChange={(e) => setNewChapter({ ...newChapter, title: e.target.value })}
-                    placeholder="Chapter title (e.g., First Roadtrip)"
-                    className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+              {/* Interactive Story Chapters (Collapsible Optional Drawer) */}
+              <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowStep4Chapters((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+                >
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-500">
+                    <BookOpen className="h-3.5 w-3.5" /> Optional: Memory Timeline Chapters ({chapters.length})
+                  </div>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-amber-400 transition-transform ${
+                      showStep4Chapters || chapters.length > 0 ? 'rotate-180' : ''
+                    }`}
                   />
-                  <input
-                    value={newChapter.date}
-                    onChange={(e) => setNewChapter({ ...newChapter, date: e.target.value })}
-                    placeholder="Year / Date (e.g., 2022)"
-                    className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={addChapter}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Add Chapter
-                  </button>
-                </div>
-                <input
-                  value={newChapter.note}
-                  onChange={(e) => setNewChapter({ ...newChapter, note: e.target.value })}
-                  placeholder="Short memory story for this chapter..."
-                  className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                />
+                </button>
+                {(showStep4Chapters || chapters.length > 0) && (
+                  <div className="space-y-3 border-t border-slate-200 dark:border-white/10 p-4">
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <input
+                        value={newChapter.title}
+                        onChange={(e) => setNewChapter({ ...newChapter, title: e.target.value })}
+                        placeholder="Chapter title (e.g., First Roadtrip)"
+                        className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                      />
+                      <input
+                        value={newChapter.date}
+                        onChange={(e) => setNewChapter({ ...newChapter, date: e.target.value })}
+                        placeholder="Year / Date (e.g., 2022)"
+                        className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={addChapter}
+                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Add Chapter
+                      </button>
+                    </div>
+                    <input
+                      value={newChapter.note}
+                      onChange={(e) => setNewChapter({ ...newChapter, note: e.target.value })}
+                      placeholder="Short memory story for this chapter..."
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                    />
 
-                {chapters.length > 0 && (
-                  <div className="space-y-2 pt-2">
-                    {chapters.map((ch, idx) => (
-                      <div key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-xs">
-                        <div>
-                          <span className="font-semibold text-amber-400">{ch.date ? `${ch.date} • ` : ''}</span>
-                          <span className="font-semibold">{ch.title}:</span>{' '}
-                          <span className="opacity-80">{ch.note}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeChapter(idx)}
-                          className="text-rose-400 hover:text-rose-300"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                    {chapters.length > 0 && (
+                      <div className="space-y-2 pt-2">
+                        {chapters.map((ch, idx) => (
+                          <div key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-xs">
+                            <div>
+                              <span className="font-semibold text-amber-400">{ch.date ? `${ch.date} • ` : ''}</span>
+                              <span className="font-semibold">{ch.title}:</span>{' '}
+                              <span className="opacity-80">{ch.note}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeChapter(idx)}
+                              className="text-rose-400 hover:text-rose-300"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
                   </div>
                 )}
               </div>
@@ -1966,12 +2175,12 @@ export default function GreetingEditor() {
           )}
 
           {step === 5 && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-serif text-2xl font-bold">Memory Photos, Videos &amp; Page Background</h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    Add photos or videos for memory cards, customize the greeting background (Default, Single/Collage Photo, or Video), and crop freely.
+                  <h2 className="font-serif text-2xl font-bold">Photos, Videos &amp; Background</h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                    Organize memory cards, set a photo/video page background, or style your scroll gallery.
                   </p>
                 </div>
                 <span
@@ -1981,136 +2190,183 @@ export default function GreetingEditor() {
                       : 'border-slate-200 dark:border-white/15'
                   }`}
                 >
-                  {draft.media.length} / {MAX_PHOTOS_PER_GREETING} Items
+                  {draft.media.length} / {MAX_PHOTOS_PER_GREETING} Memories
                 </span>
               </div>
 
-              {captionIdeas.length > 0 && (
-                <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs space-y-1">
-                  <p className="font-semibold text-amber-400">AI Suggested Photo Captions:</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {captionIdeas.map((cap, idx) => (
-                      <span key={idx} className="rounded-full bg-black/25 px-2.5 py-0.5 text-white">
-                        &ldquo;{cap}&rdquo;
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {/* Step 5 Focused Sub-Tabs */}
+              <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200 dark:border-white/10 bg-black/5 dark:bg-white/[0.03] p-1">
+                {[
+                  { id: 'memories', label: `Memory Cards (${draft.media.length})`, jump: 'memories' },
+                  { id: 'background', label: 'Page Background', jump: 'hero' },
+                  { id: 'layout', label: 'Gallery Layout', jump: 'memories' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setPhotoStudioTab(tab.id);
+                      if (tab.jump === 'hero') scrollPreviewTo('hero');
+                      else if (tab.id === 'layout' && draft.media.length > 0) scrollPreviewTo('memories');
+                    }}
+                    className={`rounded-xl px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition text-center truncate ${
+                      photoStudioTab === tab.id
+                        ? 'bg-amber-400 text-slate-950 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
 
-              {/* Photo Arrangement Theme & Motion Studio */}
-              <div className="space-y-4 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
-                <div>
-              <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-amber-500">
-                    1. Photo Arrangement Theme (Scroll Gallery Layout)
-                  </label>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {photoStudioTab === 'layout' && (
+                <div className="space-y-4 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-semibold uppercase tracking-wider text-amber-500">
+                      1. Photo Arrangement Theme
+                    </label>
+                    {draft.media.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => scrollPreviewTo('memories')}
+                        className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-1 text-[10px] font-bold text-amber-500 dark:text-amber-300 hover:bg-amber-400/25"
+                      >
+                        <Eye className="h-3 w-3" /> Jump Preview to Gallery ↓
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
                     {PHOTO_LAYOUT_THEMES.map((pl) => (
                       <button
                         key={pl.id}
                         type="button"
-                        onClick={() => patchStudioConfig({ photoLayout: pl.id })}
-                        className={`rounded-xl border p-2.5 text-left transition ${
+                        onClick={() => {
+                          patchStudioConfig({ photoLayout: pl.id });
+                          if (draft.media.length > 0) scrollPreviewTo('memories');
+                        }}
+                        className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
                           effectiveCfg.photoLayout === pl.id
                             ? 'border-amber-400 bg-amber-400/15 text-amber-400'
                             : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
                         }`}
                       >
-                        <div className="text-xs font-semibold">{pl.label}</div>
-                        <div className="mt-0.5 text-[10px] opacity-75 leading-snug">{pl.desc}</div>
+                        <PhotoLayoutWireframe layoutId={pl.id} />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate">{pl.label}</div>
+                          <div className="mt-0.5 text-[10px] opacity-75 leading-snug line-clamp-2">{pl.desc}</div>
+                        </div>
                       </button>
                     ))}
                   </div>
-                </div>
 
-                <div>
-              <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-amber-500">
-                    2. Photo Scroll & Hover Motion
-                  </label>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {PHOTO_MOTION_OPTIONS.map((pm) => (
-                      <button
-                        key={pm.id}
-                        type="button"
-                        onClick={() => patchStudioConfig({ photoMotion: pm.id })}
-                        className={`rounded-xl border p-2.5 text-left transition ${
-                          effectiveCfg.photoMotion === pm.id
-                            ? 'border-amber-400 bg-amber-400/15 text-amber-400'
-                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
-                        }`}
-                      >
-                        <div className="text-xs font-semibold">{pm.label}</div>
-                        <div className="mt-0.5 text-[10px] opacity-75 leading-snug">{pm.desc}</div>
-                      </button>
-                    ))}
+                  <div>
+                    <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-amber-500">
+                      2. Photo Scroll &amp; Hover Motion
+                    </label>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {PHOTO_MOTION_OPTIONS.map((pm) => (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => patchStudioConfig({ photoMotion: pm.id })}
+                          className={`rounded-xl border p-2.5 text-left transition ${
+                            effectiveCfg.photoMotion === pm.id
+                              ? 'border-amber-400 bg-amber-400/15 text-amber-400'
+                              : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold">{pm.label}</div>
+                          <div className="mt-0.5 text-[10px] opacity-75 leading-snug">{pm.desc}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Motion Tempo
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {PHOTO_MOTION_SPEEDS.map((sp) => (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          onClick={() => patchStudioConfig({ photoMotionSpeed: sp.id })}
+                          className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                            (effectiveCfg.photoMotionSpeed || 'normal') === sp.id
+                              ? 'border-amber-400 bg-amber-400/15 text-amber-400'
+                              : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                          }`}
+                        >
+                          {sp.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
+              )}
 
-                <div>
-              <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Motion Tempo
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {PHOTO_MOTION_SPEEDS.map((sp) => (
-                      <button
-                        key={sp.id}
-                        type="button"
-                        onClick={() => patchStudioConfig({ photoMotionSpeed: sp.id })}
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                          (effectiveCfg.photoMotionSpeed || 'normal') === sp.id
-                            ? 'border-amber-400 bg-amber-400/15 text-amber-400'
-                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
-                        }`}
-                      >
-                        {sp.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <FullPagePhotoDragStudio
-                media={draft.media}
-                effectiveCfg={effectiveCfg}
-                patchStudioConfig={patchStudioConfig}
-                onUploadBackgroundMedia={handleUploadBackgroundMedia}
-                onCropBackgroundPhoto={(url) =>
-                  setCropModalState({
-                    mode: 'bg',
-                    imageSrc: url,
-                    fileName: 'background-photo.jpg',
-                    filterPreset: effectiveCfg.fullPagePhotoFilter || 'none',
-                  })
-                }
-                uploading={uploading}
-                accentColor={effectiveCfg.accent}
-              />
-
-              <label
-                className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-7 text-center transition ${
-                  draft.media.length >= MAX_PHOTOS_PER_GREETING
-                    ? 'cursor-not-allowed border-slate-200 dark:border-white/10 opacity-60'
-                    : 'cursor-pointer border-slate-300 dark:border-white/20 hover:border-amber-400'
-                }`}
-              >
-                <Upload className="h-8 w-8 text-amber-400" />
-                <span className="mt-2 text-sm font-semibold">
-                  {uploading
-                    ? 'Uploading media...'
-                    : draft.media.length >= MAX_PHOTOS_PER_GREETING
-                    ? `Limit reached (${MAX_PHOTOS_PER_GREETING} / ${MAX_PHOTOS_PER_GREETING} items) — remove one below to replace`
-                    : `Click to upload photos or videos (${MAX_PHOTOS_PER_GREETING - draft.media.length} remaining)`}
-                </span>
-                <span className="mt-1 text-xs text-slate-500">JPG, PNG, WebP, MP4, MOV, WebM • Max {MAX_PHOTOS_PER_GREETING} items (up to 25MB each)</span>
-                <input
-                  type="file"
-                  accept="image/*,video/*,.mp4,.mov,.webm,.m4v"
-                  multiple
-                  disabled={draft.media.length >= MAX_PHOTOS_PER_GREETING}
-                  onChange={handlePhotoUpload}
-                  className="hidden"
+              {photoStudioTab === 'background' && (
+                <FullPagePhotoDragStudio
+                  media={draft.media}
+                  effectiveCfg={effectiveCfg}
+                  patchStudioConfig={patchStudioConfig}
+                  onUploadBackgroundMedia={handleUploadBackgroundMedia}
+                  onCropBackgroundPhoto={(url) =>
+                    setCropModalState({
+                      mode: 'bg',
+                      imageSrc: url,
+                      fileName: 'background-photo.jpg',
+                      filterPreset: effectiveCfg.fullPagePhotoFilter || 'none',
+                    })
+                  }
+                  uploading={uploading}
+                  accentColor={effectiveCfg.accent}
                 />
-              </label>
+              )}
+
+              {photoStudioTab === 'memories' && (
+                <div className="space-y-4">
+                  {captionIdeas.length > 0 && (
+                    <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs space-y-1">
+                      <p className="font-semibold text-amber-400">AI Suggested Photo Captions:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {captionIdeas.map((cap, idx) => (
+                          <span key={idx} className="rounded-full bg-black/25 px-2.5 py-0.5 text-white">
+                            &ldquo;{cap}&rdquo;
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <label
+                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition ${
+                      draft.media.length >= MAX_PHOTOS_PER_GREETING
+                        ? 'cursor-not-allowed border-slate-200 dark:border-white/10 opacity-60'
+                        : 'cursor-pointer border-slate-300 dark:border-white/20 hover:border-amber-400'
+                    }`}
+                  >
+                    <Upload className="h-7 w-7 text-amber-400" />
+                    <span className="mt-2 text-sm font-semibold">
+                      {uploading
+                        ? 'Uploading media...'
+                        : draft.media.length >= MAX_PHOTOS_PER_GREETING
+                        ? `Limit reached (${MAX_PHOTOS_PER_GREETING} / ${MAX_PHOTOS_PER_GREETING} items) — remove one below to replace`
+                        : `Click to upload photos or videos (${MAX_PHOTOS_PER_GREETING - draft.media.length} remaining)`}
+                    </span>
+                    <span className="mt-1 text-xs text-slate-500">JPG, PNG, WebP, MP4, MOV, WebM • Up to 25MB each</span>
+                    <input
+                      type="file"
+                      accept="image/*,video/*,.mp4,.mov,.webm,.m4v"
+                      multiple
+                      disabled={draft.media.length >= MAX_PHOTOS_PER_GREETING}
+                      onChange={handlePhotoUpload}
+                      className="hidden"
+                    />
+                  </label>
 
               {draft.media.length > 0 && (
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -2314,6 +2570,8 @@ export default function GreetingEditor() {
                   })}
                 </div>
               )}
+                </div>
+              )}
             </div>
           )}
 
@@ -2499,25 +2757,34 @@ export default function GreetingEditor() {
               </div>
 
               <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Surprise Opening Ritual (9 Interactive Animations)
                 </label>
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {REVEAL_TYPES.map((rev) => (
-                    <button
-                      key={rev.id}
-                      type="button"
-                      onClick={() => updateDraft({ surpriseRevealType: rev.id }, { step: 7 })}
-                      className={`rounded-2xl border p-3 text-left transition ${
-                        draft.surpriseRevealType === rev.id
-                          ? 'border-amber-400 bg-amber-400/15'
-                          : 'border-slate-200 dark:border-white/10'
-                      }`}
-                    >
-                      <p className="text-xs font-semibold">{rev.label}</p>
-                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{rev.desc}</p>
-                    </button>
-                  ))}
+                  {REVEAL_TYPES.map((rev) => {
+                    const RevIcon = REVEAL_ICON_MAP[rev.id] || Sparkles;
+                    const active = draft.surpriseRevealType === rev.id;
+                    return (
+                      <button
+                        key={rev.id}
+                        type="button"
+                        onClick={() => updateDraft({ surpriseRevealType: rev.id }, { step: 7 })}
+                        className={`rounded-2xl border p-3 text-left transition ${
+                          active
+                            ? 'border-amber-400 bg-amber-400/15'
+                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-amber-400'}`}>
+                            <RevIcon className="h-3.5 w-3.5" />
+                          </span>
+                          <p className="text-xs font-semibold leading-tight">{rev.label}</p>
+                        </div>
+                        <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{rev.desc}</p>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2560,7 +2827,26 @@ export default function GreetingEditor() {
                 </div>
               )}
 
-              <div className="grid gap-4 sm:grid-cols-2 rounded-2xl border border-slate-200 dark:border-white/10 p-4">
+              <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowStep7Advanced((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+                >
+                  <div>
+                    <p className="text-xs font-bold">Optional: Custom Link URL, Password, Expiry &amp; Time-Capsule</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Customize the share slug, protect with a passcode, or schedule auto-unlock
+                    </p>
+                  </div>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-amber-400 transition-transform ${
+                      showStep7Advanced || Boolean(customSlug || linkPassword || draft.scheduledAt || expiryPreset !== 'never') ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {(showStep7Advanced || Boolean(customSlug || linkPassword || draft.scheduledAt || expiryPreset !== 'never')) && (
+                  <div className="grid gap-4 sm:grid-cols-2 border-t border-slate-200 dark:border-white/10 p-4">
                 <div className="sm:col-span-2">
               <label className="block text-xs font-semibold mb-1">
                     Custom Share Link Name (Optional — e.g., rahul-birthday)
@@ -2665,6 +2951,8 @@ export default function GreetingEditor() {
                   </p>
                 </div>
               </div>
+                )}
+              </div>
 
               {videoJob && (
                 <div className="rounded-2xl border border-indigo-400/30 bg-indigo-500/10 p-4">
@@ -2687,53 +2975,114 @@ export default function GreetingEditor() {
             </div>
           )}
 
-          {/* Desktop Navigation Footer (PC untouched; mobile uses fixed bottom bar) */}
-          <div className="mt-8 hidden md:flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-5">
-            <button
-              type="button"
-              disabled={step === 1}
-              onClick={() => goToStep(Math.max(1, step - 1))}
-              className="rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2 text-xs font-semibold disabled:opacity-40"
-            >
-              Previous Step
-            </button>
+          {/* Step 7 Desktop Navigation Footer */}
+          {step === 7 && (
+            <div className="mt-8 hidden md:flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-5">
+              <button
+                type="button"
+                onClick={() => goToStep(6)}
+                className="rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2 text-xs font-semibold"
+              >
+                Previous Step
+              </button>
+            </div>
+          )}
+          </div>
 
-            {step < 7 && (
+          {/* Sticky Pinned Left-Column Navigation Footer (Desktop Steps 1-6) */}
+          {step < 7 && (
+            <div className="hidden md:flex shrink-0 items-center justify-between gap-3 pt-2.5">
+              <button
+                type="button"
+                disabled={step === 1}
+                onClick={() => goToStep(Math.max(1, step - 1))}
+                className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/60 dark:bg-white/[0.04] px-4 py-2.5 text-xs font-semibold hover:bg-white/15 disabled:opacity-40 transition"
+              >
+                ← Previous
+              </button>
+
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                Step {step} of 7 · {STEPS[step - 1]?.label}
+              </span>
+
               <button
                 type="button"
                 onClick={handleContinueStep}
-                className="rounded-xl bg-slate-900 dark:bg-white px-5 py-2 text-xs font-semibold text-white dark:text-slate-950 hover:opacity-90"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-white px-5 py-2.5 text-xs font-bold text-white dark:text-slate-950 hover:opacity-90 transition shadow-sm"
               >
-                Continue to {STEPS[step]?.label}
+                <span>Next: {STEPS[step]?.shortLabel || STEPS[step]?.label}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
               </button>
-            )}
-          </div>
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Fixed Live Preview Stage (Desktop Steps 1-6) */}
         {step < 7 && (
           <div className="hidden md:flex md:col-span-6 flex-col min-h-0 wishora-studio-col md:sticky md:top-20 gap-2.5">
-            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-3.5 py-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-3 py-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
                 <Eye className="h-4 w-4 text-amber-400" />
-                <span>Live Stage Preview</span>
-                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-500 dark:text-amber-300">
-                  3D: {activePreviewCfg.scene3d} • {activePreviewCfg.atmosphereSpeed}
-                </span>
+                <span>Live Preview</span>
+                <div className="ml-1 inline-flex rounded-lg border border-slate-200 dark:border-white/15 bg-black/5 dark:bg-white/[0.04] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('desktop')}
+                    title="Desktop Stage View"
+                    className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition ${
+                      previewDevice === 'desktop'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-500 dark:text-slate-300'
+                    }`}
+                  >
+                    <Monitor className="h-3 w-3" /> PC
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('phone')}
+                    title="Mobile Phone Preview Frame"
+                    className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition ${
+                      previewDevice === 'phone'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-500 dark:text-slate-300'
+                    }`}
+                  >
+                    <Smartphone className="h-3 w-3" /> Phone
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1">
+                {draft.media.length > 0 && (
+                  <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/15 p-0.5 text-[10px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => scrollPreviewTo('hero')}
+                      className="rounded px-1.5 py-0.5 hover:bg-white/10"
+                      title="Scroll preview to top card"
+                    >
+                      Hero
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollPreviewTo('memories')}
+                      className="rounded px-1.5 py-0.5 text-amber-400 hover:bg-amber-400/15"
+                      title="Jump preview down to photo memories"
+                    >
+                      Memories
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowSafeZoneGuide((s) => !s)}
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
                     showSafeZoneGuide
                       ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
                       : 'border-slate-200 dark:border-white/15 hover:bg-white/10'
                   }`}
                   title="Visualize Smart Text Safe-Zone"
                 >
-                  <ShieldCheck className="h-3.5 w-3.5" /> Safe-Zone
+                  <ShieldCheck className="h-3.5 w-3.5" /> Safe
                 </button>
                 <button
                   type="button"
@@ -2741,9 +3090,9 @@ export default function GreetingEditor() {
                     setPreviewRevealMode((r) => !r);
                     setPreviewResetKey((k) => k + 1);
                   }}
-                  className="rounded-lg border border-slate-200 dark:border-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/10"
+                  className="rounded-lg border border-slate-200 dark:border-white/15 px-2 py-1 text-[11px] font-semibold hover:bg-white/10"
                 >
-                  {previewRevealMode ? 'Show Open Card' : 'Test Surprise'}
+                  {previewRevealMode ? 'Open Card' : 'Test Surprise'}
                 </button>
                 <button
                   type="button"
@@ -2756,15 +3105,26 @@ export default function GreetingEditor() {
               </div>
             </div>
 
-            <div className="md:flex-1 md:min-h-0 max-h-[75dvh] md:max-h-none overflow-y-auto studio-scrollbar rounded-3xl">
-              <GreetingExperiencePlayer
-                key={previewResetKey}
-                greeting={previewGreetingData}
-                autoStartReveal={!previewRevealMode}
-                compact
-                allowReactions={false}
-                showSafeZoneGuide={showSafeZoneGuide}
-              />
+            <div
+              ref={previewScrollRef}
+              className="md:flex-1 md:min-h-0 max-h-[75dvh] md:max-h-none overflow-y-auto studio-scrollbar rounded-3xl"
+            >
+              <div
+                className={
+                  previewDevice === 'phone'
+                    ? 'mx-auto w-full max-w-[360px] rounded-[2rem] border-4 border-slate-700/70 shadow-2xl overflow-hidden transition-all'
+                    : 'w-full min-h-full transition-all'
+                }
+              >
+                <GreetingExperiencePlayer
+                  key={previewResetKey}
+                  greeting={previewGreetingData}
+                  autoStartReveal={!previewRevealMode}
+                  compact
+                  allowReactions={false}
+                  showSafeZoneGuide={showSafeZoneGuide}
+                />
+              </div>
             </div>
 
             <button

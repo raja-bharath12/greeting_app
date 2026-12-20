@@ -93,7 +93,7 @@ export default function ThemesPage() {
     } else {
       updateDraft(themePatch, { step: 1, unlockStep: 2 });
     }
-    navigate(isMobile ? '/customize?step=2' : '/customize');
+    navigate('/customize?step=2');
   };
 
   return (
@@ -110,7 +110,10 @@ export default function ThemesPage() {
 
         <button
           type="button"
-          onClick={() => navigate('/customize')}
+          onClick={() => {
+            updateDraft({}, { unlockStep: 2 });
+            navigate('/customize?step=2');
+          }}
           className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-5 py-2.5 text-xs font-bold text-white shadow-glow hover:opacity-95"
         >
           <SlidersHorizontal className="h-4 w-4" /> Open Custom Theme Mixer

@@ -10,9 +10,18 @@ export default function Navbar() {
   const { darkMode, toggleTheme } = useUiTheme();
   const { user, logout } = useAuth();
   const { unreadCount, openInbox } = useNotifications();
-  const { resetDraft } = useGreetingDraft();
+  const { draft, resetDraft } = useGreetingDraft();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
+
+  const hasActiveDraft = Boolean(
+    draft?.recipientName?.trim() ||
+      draft?.message?.trim() ||
+      (draft?.media?.length || 0) > 0 ||
+      draft?.customMusicUrl ||
+      draft?.customThemeConfigJson
+  );
+  const resumeStep = Math.min(7, Math.max(1, Number(draft?.maxUnlockedStep) || 1));
 
   const navLinkClass = ({ isActive }) =>
     `text-sm font-medium transition-colors ${
@@ -41,7 +50,7 @@ export default function Navbar() {
         <nav className="hidden items-center gap-6 lg:flex">
           <NavLink to="/occasions" className={navLinkClass}>Occasions</NavLink>
           <NavLink to="/themes" className={navLinkClass}>Themes</NavLink>
-          <NavLink to="/customize" className={navLinkClass}>Create Greeting</NavLink>
+          <NavLink to="/customize" className={navLinkClass}>Greeting Studio</NavLink>
           <NavLink to="/my-greetings" className={navLinkClass}>My Greetings</NavLink>
           <NavLink to="/reminders" className={navLinkClass}>Reminders</NavLink>
           {user?.role === 'ADMIN' && (
@@ -109,12 +118,22 @@ export default function Navbar() {
             </Link>
           )}
 
+          {hasActiveDraft && (
+            <Link
+              to={`/customize?step=${resumeStep}`}
+              title={draft.recipientName ? `Resume draft for ${draft.recipientName}` : 'Resume active greeting draft'}
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-600 dark:text-amber-300 hover:bg-amber-400/20 transition"
+            >
+              Resume Draft{draft.recipientName ? `: ${draft.recipientName.split(' ')[0]}` : ''}
+            </Link>
+          )}
+
           <Link
             to="/occasions"
             onClick={() => resetDraft()}
             className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-4 py-2 text-xs font-semibold text-white shadow-glow hover:opacity-95 transition"
           >
-            Create Greeting
+            + New Greeting
           </Link>
 
           <button
@@ -131,7 +150,17 @@ export default function Navbar() {
         <div className="border-t border-slate-200 dark:border-white/10 bg-white dark:bg-wishora-ink px-4 py-4 lg:hidden space-y-2">
           <Link onClick={() => setMobileOpen(false)} to="/occasions" className="block py-1.5 text-sm font-medium">Occasions</Link>
           <Link onClick={() => setMobileOpen(false)} to="/themes" className="block py-1.5 text-sm font-medium">Themes</Link>
-          <Link onClick={() => setMobileOpen(false)} to="/customize" className="block py-1.5 text-sm font-medium">Create Greeting</Link>
+          <Link onClick={() => setMobileOpen(false)} to="/customize" className="block py-1.5 text-sm font-medium">Greeting Studio</Link>
+          {hasActiveDraft && (
+            <Link
+              onClick={() => setMobileOpen(false)}
+              to={`/customize?step=${resumeStep}`}
+              className="block py-1.5 text-sm font-semibold text-amber-500 dark:text-amber-300"
+            >
+              Resume Draft{draft.recipientName ? ` (${draft.recipientName})` : ''}
+            </Link>
+          )}
+          <Link onClick={() => { resetDraft(); setMobileOpen(false); }} to="/occasions" className="block py-1.5 text-sm font-semibold text-rose-500">+ Start New Greeting</Link>
           <Link onClick={() => setMobileOpen(false)} to="/my-greetings" className="block py-1.5 text-sm font-medium">My Greetings</Link>
           <Link onClick={() => setMobileOpen(false)} to="/reminders" className="block py-1.5 text-sm font-medium">Reminders</Link>
           {user ? (

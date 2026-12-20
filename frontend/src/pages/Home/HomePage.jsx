@@ -83,7 +83,10 @@ export default function HomePage() {
   const [loadingOccasions, setLoadingOccasions] = useState(true);
   const [loadingThemes, setLoadingThemes] = useState(true);
   const [openFaq, setOpenFaq] = useState(0);
-  const { updateDraft } = useGreetingDraft();
+  const { draft, updateDraft, resetDraftWith } = useGreetingDraft();
+  const hasActiveDraft = Boolean(
+    draft?.recipientName?.trim() || draft?.message?.trim() || (draft?.media?.length || 0) > 0
+  );
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
   const isMobile = useIsMobile();
@@ -130,7 +133,7 @@ export default function HomePage() {
   };
 
   const handleSelectTheme = (theme) => {
-    updateDraft({
+    resetDraftWith({
       occasionId: theme.occasionId,
       occasionSlug: theme.occasionSlug || '',
       occasionName: theme.occasionName,
@@ -140,7 +143,7 @@ export default function HomePage() {
       customThemeConfigJson: '',
       experienceType: theme.experienceType,
     }, { step: 1, unlockStep: 2 });
-    navigate(isMobile ? '/customize?step=2' : '/customize');
+    navigate('/customize?step=2');
   };
 
   const scrollToOccasions = () => {
@@ -212,7 +215,7 @@ export default function HomePage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
             style={reducedMotion ? undefined : { y: heroCtaY }}
-            className="mt-9 flex flex-wrap items-center justify-center gap-4"
+            className="mt-9 flex flex-wrap items-center justify-center gap-3 sm:gap-4"
           >
             <Link
               to={isMobile ? '/themes' : '/occasions'}
@@ -220,6 +223,14 @@ export default function HomePage() {
             >
               Create Your Greeting <ArrowRight className="h-4 w-4" />
             </Link>
+            {hasActiveDraft && (
+              <Link
+                to={`/customize?step=${Math.min(7, Math.max(1, Number(draft.maxUnlockedStep) || 1))}`}
+                className="inline-flex items-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/15 px-6 py-3.5 text-sm font-semibold text-amber-200 backdrop-blur-md hover:bg-amber-400/25 transition"
+              >
+                Continue Draft{draft.recipientName ? ` for ${draft.recipientName}` : ''}
+              </Link>
+            )}
           </motion.div>
         </motion.div>
 
