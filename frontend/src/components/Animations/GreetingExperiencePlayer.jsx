@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import {
-  ChevronLeft, ChevronRight, Lock, Unlock, Volume2, Square, Sparkles, Heart,
-  Download, PartyPopper, Send, BookOpen, Calendar, ShieldCheck, Reply, ArrowDown, Images
+  ChevronLeft, ChevronRight, Lock, Unlock, Volume2, Square, Play, Sparkles, Heart,
+  Download, PartyPopper, Send, BookOpen, Calendar, ShieldCheck, Reply, ArrowDown, Images,
+  X, Loader2, Check
 } from 'lucide-react';
 import ParticleOverlay from './ParticleOverlay';
 import PhotoShowcaseGallery from './PhotoShowcaseGallery';
@@ -31,7 +32,12 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useStopAudioOnLeave } from '../../hooks/useStopAudioOnLeave';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 import { resolveMediaUrl, wishoraApi } from '../../services/api';
-import { speakWithBrowserVoice } from '../../utils/voiceUtils';
+
+function formatVoiceTime(sec) {
+  if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+  const total = Math.floor(sec);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
 
 function getMessageCardClasses(cardStyle, lightBg) {
   switch (cardStyle) {
@@ -84,14 +90,19 @@ export default function GreetingExperiencePlayer({
   const [responderName, setResponderName] = useState(() => viewerName || greeting.recipientName || '');
   const [replyText, setReplyText] = useState('');
   const [selectedEmoji, setSelectedEmoji] = useState('❤️');
+  const [replyOpen, setReplyOpen] = useState(false);
   const [sendingReaction, setSendingReaction] = useState(false);
   const [reactionSentMsg, setReactionSentMsg] = useState('');
+  const [replyError, setReplyError] = useState('');
   const [fireworksBursts, setFireworksBursts] = useState([]);
   const [downloadOpen, setDownloadOpen] = useState(false);
 
-  // Synced Word-by-Word Karaoke Narration state
+  // Attached voice audio playback state (with optional synced word highlight)
   const [karaokePlaying, setKaraokePlaying] = useState(false);
   const [activeWordIdx, setActiveWordIdx] = useState(-1);
+  const [audioProgress, setAudioProgress] = useState(0);
+  const [audioCurrent, setAudioCurrent] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
   const [bgSlideIdx, setBgSlideIdx] = useState(0);
   const voiceAudioRef = useRef(null);
   const karaokeTimerRef = useRef(null);
@@ -150,6 +161,13 @@ export default function GreetingExperiencePlayer({
     return () => clearInterval(timer);
   }, [photos.length]);
 
+  const rawVoiceSrc =
+    greeting.customVoiceUrl ||
+    (greeting.voiceAudioUrl && !greeting.voiceAudioUrl.includes('-dev-chime')
+      ? greeting.voiceAudioUrl
+      : '');
+  const hasVoiceAudio = Boolean(rawVoiceSrc);
+
   const stopNarration = () => {
     if (karaokeTimerRef.current) {
       clearInterval(karaokeTimerRef.current);
@@ -159,11 +177,10 @@ export default function GreetingExperiencePlayer({
       voiceAudioRef.current.pause();
       voiceAudioRef.current = null;
     }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
     setKaraokePlaying(false);
     setActiveWordIdx(-1);
+    setAudioProgress(0);
+    setAudioCurrent(0);
   };
 
   useStopAudioOnLeave(() => {
@@ -208,65 +225,56 @@ export default function GreetingExperiencePlayer({
     }
   }, [revealed, cfg.bgMode, cfg.fullPageVideoMuted, cfg.fullPageVideoUrl]);
 
+  useEffect(() => {
+    if (!replyOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setReplyOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [replyOpen]);
+
+  useEffect(() => {
+    stopNarration();
+    setAudioDuration(0);
+  }, [rawVoiceSrc]);
+
   const speakMessage = () => {
     if (karaokePlaying) {
       stopNarration();
       return;
     }
 
-    const rawAudioSrc =
-      greeting.customVoiceUrl ||
-      (greeting.voiceAudioUrl && !greeting.voiceAudioUrl.includes('-dev-chime')
-        ? greeting.voiceAudioUrl
-        : '');
-    const audioSrc = resolveMediaUrl(rawAudioSrc);
+    const audioSrc = resolveMediaUrl(rawVoiceSrc);
+    if (!audioSrc) return;
 
-    if (audioSrc) {
-      const audio = new Audio(audioSrc);
-      voiceAudioRef.current = audio;
-      setKaraokePlaying(true);
-      setActiveWordIdx(0);
-      audio.ontimeupdate = () => {
-        if (!audio.duration || messageWords.length === 0) return;
+    const audio = new Audio(audioSrc);
+    voiceAudioRef.current = audio;
+    setKaraokePlaying(true);
+    setActiveWordIdx(0);
+    setAudioProgress(0);
+    setAudioCurrent(0);
+    audio.onloadedmetadata = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setAudioDuration(audio.duration);
+      }
+    };
+    audio.ontimeupdate = () => {
+      if (!audio.duration) return;
+      setAudioCurrent(audio.currentTime);
+      setAudioDuration(audio.duration);
+      setAudioProgress(Math.min(100, (audio.currentTime / audio.duration) * 100));
+      if (messageWords.length > 0) {
         const idx = Math.min(
           messageWords.length - 1,
           Math.floor((audio.currentTime / audio.duration) * messageWords.length)
         );
         setActiveWordIdx(idx);
-      };
-      audio.onended = () => stopNarration();
-      audio.play().catch(() => stopNarration());
-      return;
-    }
-
-    if ('speechSynthesis' in window) {
-      setKaraokePlaying(true);
-      setActiveWordIdx(0);
-
-      let boundaryTriggered = false;
-      let fallbackIdx = 0;
-      karaokeTimerRef.current = setInterval(() => {
-        if (boundaryTriggered) return;
-        fallbackIdx = Math.min(messageWords.length - 1, fallbackIdx + 1);
-        setActiveWordIdx(fallbackIdx);
-      }, 330);
-
-      speakWithBrowserVoice({
-        text: messageText,
-        language: greeting.language || 'English',
-        voiceId: greeting.voiceId,
-        onBoundary: (e) => {
-          if (e.name === 'word') {
-            boundaryTriggered = true;
-            const spokenPrefix = messageText.slice(0, e.charIndex + 1).trim();
-            const wordCount = spokenPrefix ? spokenPrefix.split(/\s+/).length - 1 : 0;
-            setActiveWordIdx(Math.min(messageWords.length - 1, wordCount));
-          }
-        },
-        onEnd: () => stopNarration(),
-        onError: () => stopNarration(),
-      });
-    }
+      }
+    };
+    audio.onended = () => stopNarration();
+    audio.onerror = () => stopNarration();
+    audio.play().catch(() => stopNarration());
   };
 
   const handlePointerMove = (e) => {
@@ -338,15 +346,23 @@ export default function GreetingExperiencePlayer({
 
   const submitReaction = async (emojiToUse) => {
     const emoji = emojiToUse || selectedEmoji;
+    setReplyError('');
     if (!greeting.slug) {
       fireBurst();
       setReactions((prev) => [
-        { id: Date.now(), emoji, reactorName: greeting.recipientName || 'Preview', replyMessage: replyText.trim() || null },
+        {
+          id: Date.now(),
+          emoji,
+          reactorName: responderName.trim() || greeting.recipientName || 'Preview',
+          replyMessage: replyText.trim() || null,
+        },
         ...prev,
       ]);
       setReplyText('');
-      setReactionSentMsg('Preview reaction added!');
-      setTimeout(() => setReactionSentMsg(''), 2500);
+      setReactionSentMsg(`Preview reply added — ${greeting.senderName || 'Sender'} will be notified on live links!`);
+      setTimeout(() => {
+        setReplyOpen(false);
+      }, 1100);
       return;
     }
     setSendingReaction(true);
@@ -358,11 +374,13 @@ export default function GreetingExperiencePlayer({
       });
       setReactions((prev) => [saved, ...prev]);
       setReplyText('');
-      setReactionSentMsg(`Sent ${emoji} to ${greeting.senderName}!`);
+      setReactionSentMsg(`Notification sent to ${greeting.senderName || 'Sender'}!`);
       fireBurst();
-      setTimeout(() => setReactionSentMsg(''), 3000);
-    } catch {
-      // ignore gracefully
+      setTimeout(() => {
+        setReplyOpen(false);
+      }, 1100);
+    } catch (err) {
+      setReplyError(err?.response?.data?.message || 'Could not send your reply right now. Please try again.');
     } finally {
       setSendingReaction(false);
     }
@@ -892,8 +910,8 @@ export default function GreetingExperiencePlayer({
               <div className={isSplit ? 'md:col-span-7 space-y-5' : 'space-y-6'}>
                 {(!isStorybook || storyTab === 'letter') && (
                   <div className={`${compact ? 'p-4 sm:p-5' : 'p-6 sm:p-8'} ${cardClasses}`} style={cardDynamicStyle}>
-                    {/* Synced Word-by-Word Karaoke Highlighting when narrating */}
-                    {karaokePlaying && Boolean(greeting.voiceNarrationEnabled) ? (
+                    {/* Synced Word-by-Word Highlighting while attached voice audio plays */}
+                    {karaokePlaying && hasVoiceAudio ? (
                       <p className="text-base sm:text-xl leading-relaxed font-sans">
                         {messageWords.map((word, idx) => {
                           const isCurrent = idx === activeWordIdx;
@@ -930,24 +948,45 @@ export default function GreetingExperiencePlayer({
                       </p>
                     )}
 
-                    {(Boolean(greeting.voiceNarrationEnabled) || (photos.length > 0 && photoLayout !== 'carousel-classic')) && (
-                      <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                        {Boolean(greeting.voiceNarrationEnabled) && (
+                    {(hasVoiceAudio || (photos.length > 0 && photoLayout !== 'carousel-classic')) && (
+                      <div
+                        className="mt-6 flex flex-wrap items-center justify-center gap-2.5 border-t pt-4"
+                        style={{ borderColor: lightBg ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.12)' }}
+                      >
+                        {hasVoiceAudio && (
                           <button
                             type="button"
                             onClick={speakMessage}
-                            className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-slate-950 shadow-md transition hover:scale-105"
+                            className="relative inline-flex items-center gap-2 overflow-hidden rounded-full px-5 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:scale-[1.03] active:scale-[0.98]"
                             style={{ background: cfg.accent }}
                           >
-                            {karaokePlaying ? (
-                              <>
-                                <Square className="h-3.5 w-3.5" /> Stop Karaoke Narration
-                              </>
-                            ) : (
-                              <>
-                                <Volume2 className="h-4 w-4" /> Play Voice Narration (Karaoke)
-                              </>
+                            {karaokePlaying && (
+                              <span
+                                className="pointer-events-none absolute inset-y-0 left-0 bg-white/30 transition-[width] duration-150"
+                                style={{ width: `${audioProgress}%` }}
+                              />
                             )}
+                            <span className="relative z-10 inline-flex items-center gap-2">
+                              {karaokePlaying ? (
+                                <>
+                                  <Square className="h-3.5 w-3.5" />
+                                  <span>
+                                    Stop Audio
+                                    {audioDuration > 0
+                                      ? ` (${formatVoiceTime(audioCurrent)} / ${formatVoiceTime(audioDuration)})`
+                                      : ''}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <Play className="h-3.5 w-3.5 fill-current" />
+                                  <span>
+                                    Play Voice Audio
+                                    {audioDuration > 0 ? ` (${formatVoiceTime(audioDuration)})` : ''}
+                                  </span>
+                                </>
+                              )}
+                            </span>
                           </button>
                         )}
                         {photos.length > 0 && photoLayout !== 'carousel-classic' && (
@@ -959,7 +998,7 @@ export default function GreetingExperiencePlayer({
                                 block: 'start',
                               })
                             }
-                            className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition hover:scale-105"
+                            className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2.5 text-xs font-semibold transition hover:scale-105"
                             style={{
                               borderColor: `${cfg.accent}66`,
                               background: safePalette.safeSurface,
@@ -1084,111 +1123,218 @@ export default function GreetingExperiencePlayer({
               </p>
             </div>
 
-            {/* Interactive Live Reactions + "Send Thank-You Card Back" Loop */}
+            {/* Compact Reply Button — Opens modal to send reply & notify sender */}
             {allowReactions && !compact && (
-              <div
-                className="mx-auto max-w-xl rounded-2xl border p-4 text-left font-sans backdrop-blur-md space-y-3"
-                style={{
-                  background: safePalette.safeSurface,
-                  borderColor: safePalette.safeBorder,
-                  color: safePalette.primaryText,
-                }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider opacity-80">
-                    Send an Instant Reaction to {greeting.senderName || 'Sender'}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {['❤️', '🥹', '🎉', '🔥', '🙏', '✨'].map((em) => (
-                      <button
-                        key={em}
-                        type="button"
-                        onClick={() => {
-                          setSelectedEmoji(em);
-                          submitReaction(em);
-                        }}
-                        className={`rounded-full px-2 py-1 text-base transition hover:scale-125 ${
-                          selectedEmoji === em ? 'bg-white/20 ring-1 ring-amber-400' : ''
-                        }`}
-                      >
-                        {em}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              <div className="flex flex-col items-center gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyError('');
+                    setReactionSentMsg('');
+                    setReplyOpen(true);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-slate-950 shadow-xl transition hover:scale-[1.04] active:scale-[0.98]"
+                  style={{
+                    background: cfg.accent,
+                    boxShadow: `0 10px 30px ${cfg.accent}44`,
+                  }}
+                >
+                  <Send className="h-4 w-4" />
+                  Reply to {greeting.senderName || 'Sender'}
+                </button>
 
-                {greeting.slug && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider opacity-75 shrink-0">
-                      Your Name
-                    </span>
-                    <input
-                      value={responderName}
-                      onChange={(e) => setResponderName(e.target.value)}
-                      maxLength={100}
-                      placeholder="Enter your name"
-                      className={`flex-1 rounded-xl border px-3 py-1.5 text-xs focus:outline-none ${
-                        lightBg
-                          ? 'border-slate-300 bg-white text-slate-900'
-                          : 'border-white/15 bg-white/10 text-white placeholder:text-slate-400'
-                      }`}
-                    />
-                  </div>
-                )}
-
-                <div className="flex gap-2">
-                  <input
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder={`Write a quick thank-you note to ${greeting.senderName || 'them'}...`}
-                    className={`flex-1 rounded-xl border px-3 py-2 text-xs focus:outline-none ${
-                      lightBg
-                        ? 'border-slate-300 bg-white text-slate-900'
-                        : 'border-white/15 bg-white/10 text-white placeholder:text-slate-400'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    disabled={sendingReaction}
-                    onClick={() => submitReaction(selectedEmoji)}
-                    className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:opacity-90"
-                    style={{ background: cfg.accent }}
-                  >
-                    <Send className="h-3.5 w-3.5" /> Send
-                  </button>
-                </div>
-
-                {reactionSentMsg && (
-                  <p className="text-xs font-semibold" style={{ color: cfg.accent }}>
-                    {reactionSentMsg}
+                {reactionSentMsg && !replyOpen && (
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: cfg.accent }}>
+                    <Check className="h-3.5 w-3.5" /> {reactionSentMsg}
                   </p>
                 )}
 
-                {reactions.length > 0 && (
-                  <div className="space-y-1.5 border-t border-white/10 pt-3 max-h-28 overflow-y-auto">
-                    {reactions.slice(0, 4).map((r) => (
-                      <div key={r.id} className="flex items-center gap-2 text-xs opacity-90">
-                        <span>{r.emoji}</span>
-                        <span className="font-semibold">{r.reactorName}:</span>
-                        <span className="truncate opacity-85">{r.replyMessage || 'Reacted to this greeting!'}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="border-t border-white/10 pt-3 flex items-center justify-between gap-2">
-                  <span className="text-[11px] opacity-80">Want to surprise them back?</span>
+                {!reactionSentMsg && reactions.length > 0 && (
                   <button
                     type="button"
-                    onClick={startThankYouReply}
-                    className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:scale-105"
-                    style={{ borderColor: `${cfg.accent}66`, color: cfg.accent }}
+                    onClick={() => {
+                      setReplyError('');
+                      setReplyOpen(true);
+                    }}
+                    className="text-[11px] font-medium opacity-75 hover:opacity-100 underline-offset-2 hover:underline"
                   >
-                    <Reply className="h-3.5 w-3.5" /> Send a Thank-You Card to {greeting.senderName || 'Sender'}
+                    {reactions.length} {reactions.length === 1 ? 'reply sent' : 'replies sent'}
                   </button>
-                </div>
+                )}
               </div>
             )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Reply & Notify Modal */}
+      <AnimatePresence>
+        {replyOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setReplyOpen(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border p-6 text-left font-sans shadow-2xl space-y-4"
+              style={{
+                background: lightBg ? 'rgba(255,255,255,0.97)' : 'rgba(15,23,42,0.96)',
+                borderColor: `${cfg.accent}55`,
+                color: lightBg ? '#0f172a' : '#f8fafc',
+              }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-serif text-xl font-bold">
+                    Reply to {greeting.senderName || 'Sender'}
+                  </h3>
+                  <p className="mt-0.5 text-xs opacity-75">
+                    Sending your reply notifies {greeting.senderName || 'them'} immediately.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReplyOpen(false)}
+                  aria-label="Close reply dialog"
+                  className={`rounded-full p-1.5 transition ${
+                    lightBg ? 'hover:bg-slate-200/80 text-slate-600' : 'hover:bg-white/10 text-slate-300'
+                  }`}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider opacity-70">
+                  Reaction
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {['❤️', '🥹', '🎉', '🔥', '🙏', '✨'].map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => setSelectedEmoji(em)}
+                      className={`rounded-full px-2.5 py-1 text-base transition hover:scale-110 ${
+                        selectedEmoji === em
+                          ? 'bg-amber-400/20 ring-2 ring-amber-400 scale-110'
+                          : lightBg
+                          ? 'hover:bg-slate-100'
+                          : 'hover:bg-white/10'
+                      }`}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75">
+                  Your Name
+                </label>
+                <input
+                  value={responderName}
+                  onChange={(e) => setResponderName(e.target.value)}
+                  maxLength={100}
+                  placeholder="Enter your name"
+                  className={`w-full rounded-xl border px-3.5 py-2 text-sm focus:border-amber-400 focus:outline-none ${
+                    lightBg
+                      ? 'border-slate-300 bg-white text-slate-900'
+                      : 'border-white/15 bg-white/10 text-white placeholder:text-slate-400'
+                  }`}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75">
+                  Message
+                </label>
+                <textarea
+                  rows={3}
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder={`Write a quick note to ${greeting.senderName || 'them'}...`}
+                  className={`w-full resize-none rounded-xl border px-3.5 py-2.5 text-sm focus:border-amber-400 focus:outline-none ${
+                    lightBg
+                      ? 'border-slate-300 bg-white text-slate-900'
+                      : 'border-white/15 bg-white/10 text-white placeholder:text-slate-400'
+                  }`}
+                />
+              </div>
+
+              {replyError && (
+                <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+                  {replyError}
+                </p>
+              )}
+
+              {reactionSentMsg && (
+                <p
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
+                  style={{ background: `${cfg.accent}22`, color: cfg.accent }}
+                >
+                  <Check className="h-3.5 w-3.5" /> {reactionSentMsg}
+                </p>
+              )}
+
+              <button
+                type="button"
+                disabled={sendingReaction}
+                onClick={() => submitReaction(selectedEmoji)}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:opacity-95 disabled:opacity-60"
+                style={{ background: cfg.accent }}
+              >
+                {sendingReaction ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                {sendingReaction
+                  ? 'Sending Notification...'
+                  : `Send Reply & Notify ${greeting.senderName || 'Sender'}`}
+              </button>
+
+              {reactions.length > 0 && (
+                <div
+                  className="space-y-1.5 border-t pt-3 max-h-28 overflow-y-auto"
+                  style={{ borderColor: lightBg ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.12)' }}
+                >
+                  <p className="text-[10px] font-semibold uppercase tracking-wider opacity-60">
+                    Recent Replies
+                  </p>
+                  {reactions.slice(0, 4).map((r) => (
+                    <div key={r.id} className="flex items-center gap-2 text-xs opacity-90">
+                      <span>{r.emoji}</span>
+                      <span className="font-semibold">{r.reactorName}:</span>
+                      <span className="truncate opacity-85">{r.replyMessage || 'Sent a reaction'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div
+                className="flex items-center justify-between gap-2 border-t pt-3"
+                style={{ borderColor: lightBg ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.12)' }}
+              >
+                <span className="text-[11px] opacity-75">Want to send a card back?</span>
+                <button
+                  type="button"
+                  onClick={startThankYouReply}
+                  className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition hover:opacity-90"
+                  style={{ borderColor: `${cfg.accent}66`, color: cfg.accent }}
+                >
+                  <Reply className="h-3 w-3" /> Send Thank-You Card
+                </button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

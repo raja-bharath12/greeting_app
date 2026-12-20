@@ -33,151 +33,14 @@ import PhotoCropModal from './PhotoCropModal';
 import FullPagePhotoDragStudio from './FullPagePhotoDragStudio';
 import TemplateCoverflowCarousel from './TemplateCoverflowCarousel';
 import LinkTimingPanel, { computeTimingSummary, formatReadableDuration } from './LinkTimingPanel';
-import {
-  VOICE_CATALOG,
-  buildVoiceSampleText,
-  getVoicesForLanguage,
-  resolveVoicePreset,
-  speakWithBrowserVoice,
-  switchLanguageKeepGender,
-} from '../../utils/voiceUtils';
 
-function VoicePresetPicker({
-  draft,
-  updateDraft,
-  previewingVoice,
-  previewLoading,
-  onTogglePreview,
-  voiceNotice,
-  compact = false,
-}) {
-  const langVoices = getVoicesForLanguage(draft.language);
-  const activePreset = resolveVoicePreset(draft.voiceId, draft.language);
+const AUDIO_ATTACHMENT_ACCEPT =
+  'audio/*,.mp3,.m4a,.mp4a,.wav,.aac,.ogg,.opus,.flac,.webm,.wma,.amr,.aiff,.aif,.caf,.3ga,.mka,.mid,.midi';
 
-  return (
-    <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.03] p-4 space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-amber-500">
-            AI Voice Narration • {draft.language}
-          </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Choose a Male or Female voice across English, Tamil, Hindi, Malayalam, or Telugu.
-          </p>
-        </div>
-
-        <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-          <input
-            type="checkbox"
-            checked={draft.voiceNarrationEnabled}
-            onChange={(e) => updateDraft({ voiceNarrationEnabled: e.target.checked })}
-            className="accent-amber-400"
-          />
-          Enable Voice Narration
-        </label>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        {langVoices.map((voice) => {
-          const selected = activePreset.id === voice.id;
-          const isFemale = voice.gender === 'FEMALE';
-          return (
-            <button
-              key={voice.id}
-              type="button"
-              onClick={() =>
-                updateDraft({
-                  voiceId: voice.id,
-                })
-              }
-              className={`flex items-start justify-between gap-2 rounded-xl border p-3 text-left transition ${
-                selected
-                  ? 'border-amber-400 bg-amber-400/15 shadow-sm'
-                  : 'border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.03] hover:border-amber-400/40'
-              }`}
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      isFemale
-                        ? 'bg-rose-500/15 text-rose-500 dark:text-rose-300'
-                        : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
-                    }`}
-                  >
-                    {isFemale ? 'Female' : 'Male'}
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400">{voice.langCode}</span>
-                </div>
-                <p className="mt-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                  {voice.name}
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  {voice.description}
-                </p>
-              </div>
-              {selected && <Check className="mt-1 h-4 w-4 shrink-0 text-amber-400" />}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        {!compact && (
-          <div className="flex items-center gap-2">
-            <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              All 5 Languages:
-            </label>
-            <select
-              value={activePreset.id}
-              onChange={(e) => {
-                const picked = resolveVoicePreset(e.target.value, draft.language);
-                updateDraft({
-                  language: picked.language,
-                  voiceId: picked.id,
-                });
-              }}
-              className="rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium focus:border-amber-400 focus:outline-none"
-            >
-              {VOICE_CATALOG.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.language} • {v.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <button
-          type="button"
-          disabled={previewLoading}
-          onClick={onTogglePreview}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-60 ${
-            previewingVoice
-              ? 'bg-rose-500 text-white'
-              : 'border border-amber-400/40 bg-amber-400/15 text-amber-600 hover:bg-amber-400/25 dark:text-amber-300'
-          }`}
-        >
-          {previewLoading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : previewingVoice ? (
-            <Square className="h-3.5 w-3.5" />
-          ) : (
-            <Volume2 className="h-3.5 w-3.5" />
-          )}
-          {previewLoading
-            ? 'Generating Voice...'
-            : previewingVoice
-            ? 'Stop Voice Preview'
-            : `Preview ${activePreset.name}`}
-        </button>
-      </div>
-
-      {voiceNotice && (
-        <p className="text-[11px] text-amber-600 dark:text-amber-300">{voiceNotice}</p>
-      )}
-    </div>
-  );
+function formatRecordTime(totalSeconds) {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
 const REVEAL_ICON_MAP = {
@@ -307,7 +170,6 @@ export default function GreetingEditor() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiDesignLoading, setAiDesignLoading] = useState(false);
   const [captionIdeas, setCaptionIdeas] = useState([]);
-  const [voiceLoading, setVoiceLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [videoJob, setVideoJob] = useState(null);
@@ -375,14 +237,17 @@ export default function GreetingEditor() {
   const [customSticker, setCustomSticker] = useState('');
   const [newChapter, setNewChapter] = useState({ title: '', date: '', note: '' });
 
-  // Personal voice recording & voice preview state
+  // Personal voice recording & audio file attachment state
   const [recording, setRecording] = useState(false);
-  const [previewingVoice, setPreviewingVoice] = useState(false);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [voiceNotice, setVoiceNotice] = useState('');
-  const previewAudioRef = useRef(null);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [voiceUploading, setVoiceUploading] = useState(false);
+  const [attachedVoiceLabel, setAttachedVoiceLabel] = useState('');
   const mediaRecorderRef = useRef(null);
+  const recordingStreamRef = useRef(null);
+  const recordTimerRef = useRef(null);
+  const recordStartMsRef = useRef(0);
   const chunksRef = useRef([]);
+  const voiceFileInputRef = useRef(null);
 
   // Publish privacy & link options
   const [linkPassword, setLinkPassword] = useState('');
@@ -392,16 +257,21 @@ export default function GreetingEditor() {
     wishoraApi.getOccasions().then(setOccasions).catch(() => {});
     wishoraApi.getThemes().then(setAllThemes).catch(() => {});
     wishoraApi.getMusic().then(setMusicList).catch(() => {});
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.getVoices();
-    }
     return () => {
-      if (previewAudioRef.current) {
-        previewAudioRef.current.pause();
-        previewAudioRef.current = null;
+      if (recordTimerRef.current) {
+        clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
       }
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore cleanup stop errors
+        }
+      }
+      if (recordingStreamRef.current) {
+        recordingStreamRef.current.getTracks().forEach((t) => t.stop());
+        recordingStreamRef.current = null;
       }
     };
   }, []);
@@ -681,140 +551,131 @@ export default function GreetingEditor() {
     }
   };
 
-  const handleGenerateVoice = async () => {
-    if (!draft.message.trim()) {
-      setErrorMsg('Please add a greeting message in Details & Timing before generating voice narration.');
-      setStep(2);
-      return;
-    }
-    setErrorMsg('');
-    setVoiceLoading(true);
-    const activePreset = resolveVoicePreset(draft.voiceId, draft.language);
-    try {
-      const res = await wishoraApi.generateAiVoice({
-        text: draft.message,
-        voiceId: activePreset.id,
-        language: draft.language,
-        gender: activePreset.gender,
-      });
-      updateDraft({
-        voiceNarrationEnabled: true,
-        voiceId: res.voiceId || activePreset.id,
-        voiceAudioUrl: res.audioUrl,
-      }, { step: 5 });
-      setStatusNote(res.note || `Narration ready (${res.provider})`);
-    } catch (err) {
-      setErrorMsg(err?.response?.data?.message || 'Could not generate voice narration.');
-    } finally {
-      setVoiceLoading(false);
+  const clearRecordTimer = () => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
     }
   };
 
-  const stopVoicePreview = () => {
-    if (previewAudioRef.current) {
-      previewAudioRef.current.pause();
-      previewAudioRef.current = null;
-    }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setPreviewingVoice(false);
-  };
-
-  useStopAudioOnLeave(stopVoicePreview);
-
-  const handleToggleVoicePreview = async () => {
-    if (previewingVoice) {
-      stopVoicePreview();
-      return;
-    }
-
-    const activePreset = resolveVoicePreset(draft.voiceId, draft.language);
-    const sampleText =
-      draft.message?.trim() ||
-      buildVoiceSampleText(draft.language, draft.recipientName, draft.senderName, draft.occasionName);
-
-    setVoiceNotice('');
-    setPreviewLoading(true);
-
-    try {
-      const res = await wishoraApi.generateAiVoice({
-        text: sampleText,
-        voiceId: activePreset.id,
-        language: draft.language,
-        gender: activePreset.gender,
-      });
-
-      if (res?.audioUrl && !res.audioUrl.includes('-dev-chime')) {
-        const audio = new Audio(res.audioUrl);
-        previewAudioRef.current = audio;
-        setPreviewingVoice(true);
-        setVoiceNotice(`Playing ${activePreset.language} • ${activePreset.name} (${res.provider}).`);
-        audio.onended = () => stopVoicePreview();
-        audio.onerror = () => stopVoicePreview();
-        await audio.play();
-        return;
+  const stopActiveRecording = () => {
+    clearRecordTimer();
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore stop errors
       }
-    } catch {
-      // Fall back to browser speech synthesis below
-    } finally {
-      setPreviewLoading(false);
     }
-
-    setPreviewingVoice(true);
-    const res = speakWithBrowserVoice({
-      text: sampleText,
-      language: draft.language,
-      voiceId: activePreset.id,
-      onEnd: () => setPreviewingVoice(false),
-      onError: () => setPreviewingVoice(false),
-    });
-
-    if (!res.supported) {
-      setPreviewingVoice(false);
-      setVoiceNotice('Browser speech synthesis is unavailable here; Cloud TTS / recorded audio will play instead.');
-    } else if (!res.matchedVoice) {
-      setVoiceNotice(
-        `Saved ${activePreset.language} • ${activePreset.name}. No local ${activePreset.langCode} voice pack found in this browser.`
-      );
-    } else {
-      setVoiceNotice(`Previewing ${activePreset.language} • ${activePreset.name} (${res.matchedVoiceName}).`);
+    if (recordingStreamRef.current) {
+      recordingStreamRef.current.getTracks().forEach((t) => t.stop());
+      recordingStreamRef.current = null;
     }
+    setRecording(false);
   };
+
+  useStopAudioOnLeave(stopActiveRecording);
 
   const toggleRecording = async () => {
     if (recording) {
+      clearRecordTimer();
       mediaRecorderRef.current?.stop();
       setRecording(false);
       return;
     }
+    setErrorMsg('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      recordingStreamRef.current = stream;
+      const preferredMime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(
+        (m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(m)
+      );
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
       chunksRef.current = [];
+      setRecordSeconds(0);
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
       recorder.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        clearRecordTimer();
+        const mime = recorder.mimeType || 'audio/webm';
+        const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+        const blob = new Blob(chunksRef.current, { type: mime });
         stream.getTracks().forEach((t) => t.stop());
-        const file = new File([blob], `voice-${Date.now()}.webm`, { type: 'audio/webm' });
+        recordingStreamRef.current = null;
+        if (blob.size === 0) return;
+        const elapsedSec = Math.max(1, Math.round((Date.now() - recordStartMsRef.current) / 1000));
+        const file = new File([blob], `voice-${Date.now()}.${ext}`, { type: mime });
+        setVoiceUploading(true);
         try {
           const uploaded = await wishoraApi.uploadMedia(file, 'voice');
-          updateDraft({ customVoiceUrl: uploaded.url, voiceNarrationEnabled: true }, { step: 5 });
+          updateDraft(
+            { customVoiceUrl: uploaded.url, voiceAudioUrl: '', voiceNarrationEnabled: true },
+            { step: 5 }
+          );
+          setAttachedVoiceLabel(`Recorded Voice Note (${formatRecordTime(elapsedSec)})`);
           setStatusNote('Personal voice recording attached.');
         } catch {
           const localUrl = URL.createObjectURL(blob);
-          updateDraft({ customVoiceUrl: localUrl, voiceNarrationEnabled: true }, { step: 5 });
+          updateDraft(
+            { customVoiceUrl: localUrl, voiceAudioUrl: '', voiceNarrationEnabled: true },
+            { step: 5 }
+          );
+          setAttachedVoiceLabel(`Recorded Voice Note (${formatRecordTime(elapsedSec)} • Local)`);
           setStatusNote('Personal voice recorded locally.');
+        } finally {
+          setVoiceUploading(false);
         }
       };
       mediaRecorderRef.current = recorder;
+      recordStartMsRef.current = Date.now();
       recorder.start();
       setRecording(true);
+      recordTimerRef.current = setInterval(() => {
+        setRecordSeconds((s) => s + 1);
+      }, 1000);
     } catch {
       setErrorMsg('Microphone permission denied or unsupported in this browser.');
     }
+  };
+
+  const handleAttachVoiceFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMsg('Please choose an audio file under 25 MB.');
+      return;
+    }
+    setErrorMsg('');
+    setVoiceUploading(true);
+    try {
+      const uploaded = await wishoraApi.uploadMedia(file, 'voice');
+      updateDraft(
+        { customVoiceUrl: uploaded.url, voiceAudioUrl: '', voiceNarrationEnabled: true },
+        { step: 5 }
+      );
+      setAttachedVoiceLabel(file.name);
+      setStatusNote('Audio file attached.');
+    } catch {
+      const localUrl = URL.createObjectURL(file);
+      updateDraft(
+        { customVoiceUrl: localUrl, voiceAudioUrl: '', voiceNarrationEnabled: true },
+        { step: 5 }
+      );
+      setAttachedVoiceLabel(`${file.name} (Local)`);
+      setStatusNote('Audio file attached locally.');
+    } finally {
+      setVoiceUploading(false);
+    }
+  };
+
+  const handleRemoveAttachedVoice = () => {
+    updateDraft({ customVoiceUrl: '', voiceAudioUrl: '', voiceNarrationEnabled: false }, { step: 5 });
+    setAttachedVoiceLabel('');
+    setRecordSeconds(0);
   };
 
   const closeCropModal = () => {
@@ -1203,7 +1064,9 @@ export default function GreetingEditor() {
         secretMessage: draft.secretMessage || null,
         surpriseRevealType: draft.surpriseRevealType,
         experienceType: draft.experienceType,
-        voiceNarrationEnabled: draft.voiceNarrationEnabled,
+        voiceNarrationEnabled: Boolean(
+          draft.customVoiceUrl || (draft.voiceAudioUrl && !draft.voiceAudioUrl.includes('-dev-chime'))
+        ),
         voiceId: draft.voiceId,
         voiceAudioUrl: draft.voiceAudioUrl || null,
         customVoiceUrl: draft.customVoiceUrl || null,
@@ -1614,11 +1477,7 @@ export default function GreetingEditor() {
                   <select
                     value={draft.language}
                     onChange={(e) => {
-                      const nextLang = e.target.value;
-                      updateDraft({
-                        language: nextLang,
-                        voiceId: switchLanguageKeepGender(draft.voiceId, nextLang),
-                      }, { step: 2 });
+                      updateDraft({ language: e.target.value }, { step: 2 });
                     }}
                     className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm focus:border-amber-400 focus:outline-none"
                   >
@@ -1701,7 +1560,7 @@ export default function GreetingEditor() {
                     return (
                       <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
                         <span>{words} words • {draft.message.length} chars</span>
-                        {words > 0 && <span>~{readSec}s narration read time</span>}
+                        {words > 0 && <span>~{readSec}s read time</span>}
                       </div>
                     );
                   })()}
@@ -1819,7 +1678,7 @@ export default function GreetingEditor() {
                     {[
                       { id: 'CLASSIC', title: 'Classic', desc: 'Opens directly into card, music & photo gallery.' },
                       { id: 'INTERACTIVE', title: 'Interactive', desc: 'Surprise reveal ritual, 3D scene & secret note.' },
-                      { id: 'CINEMATIC', title: 'Cinematic AI', desc: 'Voice narration + downloadable MP4 video render.' },
+                      { id: 'CINEMATIC', title: 'Cinematic', desc: 'Personal voice note + downloadable MP4 video render.' },
                     ].map((exp) => (
                       <button
                         key={exp.id}
@@ -2477,49 +2336,83 @@ export default function GreetingEditor() {
               </div>
 
               <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-4 space-y-4">
-                <div>
-                  <h3 className="text-sm font-semibold">AI Voice Narration &amp; Personal Voice</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Synthesize warm narration in {draft.language} (Male or Female) or record a voice note from your mic.
-                  </p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Voice Note &amp; Audio Attachment</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Record your voice or attach any audio file (MP3, M4A, WAV, AAC, OGG, WebM, etc.). A play button will appear at the bottom of your message card.
+                    </p>
+                  </div>
+                  {(draft.customVoiceUrl || (draft.voiceAudioUrl && !draft.voiceAudioUrl.includes('-dev-chime'))) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500 dark:text-emerald-300">
+                      <Check className="h-3 w-3" /> Attached
+                    </span>
+                  )}
                 </div>
 
-                <VoicePresetPicker
-                  draft={draft}
-                  updateDraft={(patch) => updateDraft(patch, { step: 5 })}
-                  previewingVoice={previewingVoice}
-                  previewLoading={previewLoading}
-                  onTogglePreview={handleToggleVoicePreview}
-                  voiceNotice={voiceNotice}
+                <input
+                  ref={voiceFileInputRef}
+                  type="file"
+                  accept={AUDIO_ATTACHMENT_ACCEPT}
+                  onChange={handleAttachVoiceFile}
+                  className="hidden"
                 />
 
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
-                    disabled={voiceLoading}
-                    onClick={handleGenerateVoice}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                    disabled={voiceUploading}
+                    onClick={toggleRecording}
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition disabled:opacity-50 ${
+                      recording
+                        ? 'bg-rose-500 text-white animate-pulse shadow-md'
+                        : 'bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-sm hover:opacity-95'
+                    }`}
                   >
-                    {voiceLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                    Generate AI Narration
+                    {recording ? <Square className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                    {recording
+                      ? `Stop Recording (${formatRecordTime(recordSeconds)})`
+                      : 'Record Audio'}
                   </button>
 
                   <button
                     type="button"
-                    onClick={toggleRecording}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${
-                      recording
-                        ? 'bg-rose-500 text-white animate-pulse'
-                        : 'border border-slate-200 dark:border-white/15 hover:bg-white/10'
-                    }`}
+                    disabled={voiceUploading || recording}
+                    onClick={() => voiceFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 rounded-xl border border-amber-400/45 bg-amber-400/10 px-4 py-2.5 text-xs font-semibold text-amber-600 dark:text-amber-300 transition hover:bg-amber-400/20 disabled:opacity-50"
                   >
-                    {recording ? <Square className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-                    {recording ? 'Stop Recording' : 'Record My Voice'}
+                    {voiceUploading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {voiceUploading ? 'Uploading Audio...' : 'Attach Audio File'}
                   </button>
                 </div>
 
-                {(draft.voiceAudioUrl || draft.customVoiceUrl) && (
-                  <audio controls src={resolveMediaUrl(draft.customVoiceUrl || draft.voiceAudioUrl)} className="w-full h-10" />
+                {(draft.customVoiceUrl || (draft.voiceAudioUrl && !draft.voiceAudioUrl.includes('-dev-chime'))) && (
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        <Volume2 className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                        <span className="truncate">
+                          {attachedVoiceLabel || 'Attached Voice Audio'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRemoveAttachedVoice}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-500 hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="h-3 w-3" /> Remove
+                      </button>
+                    </div>
+                    <audio
+                      controls
+                      src={resolveMediaUrl(draft.customVoiceUrl || draft.voiceAudioUrl)}
+                      className="w-full h-10"
+                    />
+                  </div>
                 )}
               </div>
 

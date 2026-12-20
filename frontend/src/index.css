@@ -102,3 +102,62 @@
     transform: translateY(0);
   }
 }
+
+@keyframes occasionFloatA {
+  0% {
+    transform: translate3d(0px, 0px, 0) rotate(-1.5deg);
+  }
+  25% {
+    transform: translate3d(18px, -14px, 0) rotate(1.2deg);
+  }
+  50% {
+    transform: translate3d(-8px, -22px, 0) rotate(-0.8deg);
+  }
+  75% {
+    transform: translate3d(-20px, -6px, 0) rotate(1.5deg);
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(-1.5deg);
+  }
+}
+
+@keyframes occasionFloatB {
+  0% {
+    transform: translate3d(0px, 0px, 0) rotate(1.4deg);
+  }
+  30% {
+    transform: translate3d(-16px, 16px, 0) rotate(-1.6deg);
+  }
+  65% {
+    transform: translate3d(14px, 10px, 0) rotate(1deg);
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(1.4deg);
+  }
+}
+
+@keyframes occasionFloatC {
+  0% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(20px, 12px, 0) rotate(1.8deg);
+  }
+  66% {
+    transform: translate3d(-18px, -12px, 0) rotate(-1.8deg);
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg);
+  }
+}
+
+.occasion-float-pill {
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.occasion-float-pill:hover,
+.occasion-float-pill:focus-visible {
+  animation-play-state: paused;
+}
