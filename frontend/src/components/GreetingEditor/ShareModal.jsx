@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Copy, Check, ExternalLink, Share2, X, Mail, Download, Send, Sparkles } from 'lucide-react';
+import { Copy, Check, ExternalLink, Share2, X, Mail, Download, Send, Sparkles, Lock, Unlock, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { wishoraApi } from '../../services/api';
 import DownloadKeepsakeModal from './DownloadKeepsakeModal';
 
 export default function ShareModal({ greeting, onClose }) {
@@ -9,6 +10,13 @@ export default function ShareModal({ greeting, onClose }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const [passwordProtected, setPasswordProtected] = useState(Boolean(greeting?.sharedLink?.passwordProtected));
+  const [pwdFormOpen, setPwdFormOpen] = useState(false);
+  const [pwdDraft, setPwdDraft] = useState('');
+  const [pwdShow, setPwdShow] = useState(false);
+  const [pwdBusy, setPwdBusy] = useState(false);
+  const [pwdMsg, setPwdMsg] = useState('');
+  const [pwdErr, setPwdErr] = useState('');
 
   const slug = greeting?.sharedLink?.slug;
   const shareUrl = slug ? `${window.location.origin}/g/${slug}` : window.location.origin;
@@ -53,6 +61,31 @@ export default function ShareModal({ greeting, onClose }) {
     a.href = qrDataUrl;
     a.download = `greeting-qr-${slug || 'link'}.png`;
     a.click();
+  };
+
+  const saveLinkPassword = async (enable) => {
+    if (!greeting?.id) return;
+    if (enable && !pwdDraft.trim()) {
+      setPwdErr('Please enter a password to enable protection.');
+      return;
+    }
+    setPwdBusy(true);
+    setPwdErr('');
+    setPwdMsg('');
+    try {
+      const updated = await wishoraApi.updateLinkPassword(greeting.id, {
+        enabled: enable,
+        password: enable ? pwdDraft.trim() : '',
+      });
+      setPasswordProtected(Boolean(updated?.sharedLink?.passwordProtected));
+      setPwdFormOpen(false);
+      setPwdDraft('');
+      setPwdMsg(enable ? 'Password enabled — passcode required to open this link.' : 'Password disabled — link is now open.');
+    } catch (err) {
+      setPwdErr(err?.response?.data?.message || 'Could not update link password.');
+    } finally {
+      setPwdBusy(false);
+    }
   };
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(socialInviteText)}`;
@@ -190,6 +223,102 @@ export default function ShareModal({ greeting, onClose }) {
               >
                 <Share2 className="h-3.5 w-3.5" /> Share via Device Apps
               </button>
+            )}
+
+            {greeting?.id && (
+              <div className="rounded-xl border border-white/15 bg-white/[0.04] p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                    {passwordProtected ? (
+                      <Lock className="h-3.5 w-3.5 text-amber-300" />
+                    ) : (
+                      <Unlock className="h-3.5 w-3.5 text-emerald-300" />
+                    )}
+                    {passwordProtected ? 'Password Protected' : 'Link Password: Off'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {passwordProtected && !pwdFormOpen && (
+                      <button
+                        type="button"
+                        disabled={pwdBusy}
+                        onClick={() => {
+                          setPwdErr('');
+                          setPwdMsg('');
+                          setPwdFormOpen(true);
+                        }}
+                        className="rounded-lg border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/10"
+                      >
+                        Change
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={pwdBusy}
+                      onClick={() => {
+                        setPwdErr('');
+                        setPwdMsg('');
+                        if (passwordProtected) {
+                          saveLinkPassword(false);
+                        } else {
+                          setPwdFormOpen((o) => !o);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                        passwordProtected
+                          ? 'bg-amber-400 text-slate-950 hover:opacity-90'
+                          : 'border border-amber-400/50 bg-amber-400/15 text-amber-300 hover:bg-amber-400/25'
+                      }`}
+                    >
+                      {pwdBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                      {passwordProtected ? 'Disable' : 'Enable'}
+                    </button>
+                  </div>
+                </div>
+
+                {pwdFormOpen && (
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative flex-1">
+                      <input
+                        type={pwdShow ? 'text' : 'password'}
+                        value={pwdDraft}
+                        onChange={(e) => setPwdDraft(e.target.value)}
+                        placeholder="Set link password"
+                        className="w-full rounded-lg border border-amber-400/40 bg-black/40 px-2.5 py-1.5 pr-8 text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPwdShow((s) => !s)}
+                        aria-label={pwdShow ? 'Hide password' : 'Show password'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-300"
+                      >
+                        {pwdShow ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={pwdBusy}
+                      onClick={() => saveLinkPassword(true)}
+                      className="rounded-lg bg-amber-400 px-3 py-1.5 text-[11px] font-bold text-slate-950 hover:opacity-90 disabled:opacity-50"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPwdFormOpen(false);
+                        setPwdDraft('');
+                        setPwdErr('');
+                      }}
+                      className="rounded-lg border border-white/15 px-2 py-1.5 text-[11px] text-slate-300 hover:bg-white/10"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+
+                {pwdErr && <p className="text-[11px] text-rose-300">{pwdErr}</p>}
+                {pwdMsg && <p className="text-[11px] text-emerald-300">{pwdMsg}</p>}
+              </div>
             )}
 
             <button

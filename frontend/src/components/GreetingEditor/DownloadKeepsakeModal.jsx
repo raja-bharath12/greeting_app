@@ -25,9 +25,9 @@ const DOWNLOAD_OPTIONS = [
   },
   {
     id: 'video.mp4',
-    title: 'Keepsake Video (.mp4)',
-    badge: 'Gallery & WhatsApp',
-    desc: 'HD video slideshow with theme visuals, photos, message & soundtrack — playable offline in phone Gallery.',
+    title: 'Greeting Video (Full 3D Scene)',
+    badge: 'Matches Greeting',
+    desc: 'Records your exact background, live 3D atmosphere, uncropped photos in your chosen layout & mixed music/voice.',
     icon: Film,
     accent: 'text-rose-400 bg-rose-400/15 border-rose-400/30',
   },
@@ -98,6 +98,8 @@ export default function DownloadKeepsakeModal({
   const [progressNote, setProgressNote] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [videoRatio, setVideoRatio] = useState(() => (greeting?.videoAspectRatio === '9:16' ? '9:16' : '16:9'));
+  const [lastWasWebm, setLastWasWebm] = useState(false);
 
   if (!open || !greeting) return null;
 
@@ -105,28 +107,52 @@ export default function DownloadKeepsakeModal({
   const greetingId = greeting.id || null;
   const baseName = sanitizeSlug(greeting.recipientName);
 
-  const handleDownload = async (format) => {
+  const handleDownload = async (format, { forceServerVideo = false } = {}) => {
     setErrorMsg('');
     setSuccessMsg('');
     setProgressNote('');
-    setBusyFormat(format);
+    setLastWasWebm(false);
+    setBusyFormat(forceServerVideo ? 'server-mp4' : format);
 
     try {
-      if (!slug && !greetingId) {
-        if (format === 'video.mp4') {
-          setProgressNote('Recording preview video in browser...');
-          const { blob, extension } = await recordGreetingCanvasVideo(greeting, (pct) => {
-            setProgressNote(`Rendering preview video... ${pct}%`);
-          });
-          triggerBlobDownload(blob, `${baseName}-keepsake.${extension}`);
-          setSuccessMsg(`Downloaded ${baseName}-keepsake.${extension} for offline viewing!`);
-          return;
+      if (format === 'video.mp4' && !forceServerVideo) {
+        setProgressNote('Preparing full 3D greeting video (background, atmosphere & uncropped photos)...');
+        let exportGreeting = greeting;
+        if (!Array.isArray(exportGreeting?.media) || (!exportGreeting?.themeConfigJson && !exportGreeting?.customThemeConfigJson)) {
+          try {
+            if (preferOwnerEndpoint && greetingId) {
+              exportGreeting = await wishoraApi.getGreeting(greetingId);
+            } else if (slug) {
+              exportGreeting = unlockedPassword
+                ? await wishoraApi.unlockPublicGreeting(slug, unlockedPassword, { countOpen: false })
+                : await wishoraApi.viewPublicGreeting(slug, null, { countOpen: false });
+            }
+          } catch {
+            // Fall back to the passed greeting snapshot
+          }
         }
+        const { blob, extension } = await recordGreetingCanvasVideo(exportGreeting, {
+          aspectRatio: videoRatio,
+          onProgress: (pct, label) => {
+            setProgressNote(label || `Rendering greeting video... ${pct}%`);
+          },
+        });
+        triggerBlobDownload(blob, `${baseName}-keepsake.${extension}`);
+        if (extension === 'webm' && (slug || greetingId)) {
+          setLastWasWebm(true);
+        }
+        setSuccessMsg(
+          `Saved "${baseName}-keepsake.${extension}" with your background, 3D atmosphere & full photos!`
+        );
+        return;
+      }
+
+      if (!slug && !greetingId) {
         throw new Error('Please save or publish this greeting first to export full files with embedded media.');
       }
 
       if (format === 'video.mp4') {
-        setProgressNote('Rendering HD keepsake video (with photos & audio)...');
+        setProgressNote('Rendering server HD keepsake MP4 (with background, photos & audio)...');
       } else if (format === 'offline.html') {
         setProgressNote('Packaging interactive card, photos & audio for offline use...');
       } else if (format === 'keepsake.pdf') {
@@ -146,19 +172,9 @@ export default function DownloadKeepsakeModal({
       setSuccessMsg(`Saved "${filename}" to your device for offline viewing!`);
     } catch (err) {
       const parsed = await parseErrorResponse(err);
-      if (format === 'video.mp4' && parsed?.code === 'FFMPEG_UNAVAILABLE') {
-        try {
-          setProgressNote('Encoding offline video directly in your browser...');
-          const { blob, extension } = await recordGreetingCanvasVideo(greeting, (pct) => {
-            setProgressNote(`Capturing keepsake video... ${pct}%`);
-          });
-          triggerBlobDownload(blob, `${baseName}-keepsake.${extension}`);
-          setSuccessMsg(`Saved "${baseName}-keepsake.${extension}" for offline viewing!`);
-          return;
-        } catch (recErr) {
-          setErrorMsg(recErr?.message || 'Could not capture video in this browser.');
-          return;
-        }
+      if (format === 'video.mp4' && forceServerVideo && parsed?.code === 'FFMPEG_UNAVAILABLE') {
+        setErrorMsg('Server MP4 encoder (FFmpeg) is not installed on this server. Use the full 3D greeting video above.');
+        return;
       }
       setErrorMsg(parsed?.message || err?.message || 'Unable to export this greeting.');
     } finally {
@@ -227,6 +243,30 @@ export default function DownloadKeepsakeModal({
           </div>
         )}
 
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] px-3.5 py-2.5 text-xs">
+          <span className="font-semibold text-slate-600 dark:text-slate-300">Video Aspect Ratio</span>
+          <div className="flex gap-1.5">
+            {[
+              { id: '16:9', label: '16:9 Landscape' },
+              { id: '9:16', label: '9:16 Portrait' },
+            ].map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                disabled={Boolean(busyFormat)}
+                onClick={() => setVideoRatio(r.id)}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  videoRatio === r.id
+                    ? 'border-amber-400 bg-amber-400/20 text-amber-600 dark:text-amber-300'
+                    : 'border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:border-amber-400/40'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="space-y-2.5">
           {DOWNLOAD_OPTIONS.map((opt) => {
             const Icon = opt.icon;
@@ -255,6 +295,21 @@ export default function DownloadKeepsakeModal({
             );
           })}
         </div>
+
+        {lastWasWebm && (slug || greetingId) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] px-3.5 py-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>This browser saved .webm. Need .mp4 for phone Gallery?</span>
+            <button
+              type="button"
+              disabled={Boolean(busyFormat)}
+              onClick={() => handleDownload('video.mp4', { forceServerVideo: true })}
+              className="inline-flex items-center gap-1 font-bold text-amber-500 hover:underline disabled:opacity-50"
+            >
+              {busyFormat === 'server-mp4' && <Loader2 className="h-3 w-3 animate-spin" />}
+              Try Server MP4
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

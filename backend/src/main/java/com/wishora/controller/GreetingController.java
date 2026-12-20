@@ -50,6 +50,13 @@ public class GreetingController {
         return greetingService.publish(id, request, principal);
     }
 
+    @PostMapping("/{id}/link-password")
+    public GreetingDto updateLinkPassword(@PathVariable Long id,
+                                          @RequestBody LinkPasswordRequest request,
+                                          @AuthenticationPrincipal AuthenticatedUser principal) {
+        return greetingService.updateLinkPassword(id, request, principal);
+    }
+
     @PostMapping("/{id}/revoke")
     public Map<String, String> revoke(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser principal) {
         greetingService.revokeLink(id, principal);

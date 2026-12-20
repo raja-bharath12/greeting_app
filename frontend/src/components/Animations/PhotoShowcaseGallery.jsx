@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, X, Sparkles, Maximize2, Film } from 'lucide-react';
-import { PHOTO_FILTERS } from '../../utils/themeUtils';
+import { PHOTO_FILTERS, resolvePhotoFitMode } from '../../utils/themeUtils';
 import { resolveMediaUrl } from '../../services/api';
 import { useStopAudioOnLeave } from '../../hooks/useStopAudioOnLeave';
 
@@ -101,13 +101,17 @@ function PhotoMotionTile({
   frameClass,
   imageHeightClass = 'aspect-[4/3]',
   wrapperClassName = '',
+  compact = false,
   onOpenLightbox,
 }) {
   const mv = getMotionVariants(cfg.photoMotion || 'fade-rise', speedMult, idx, reducedMotion, layoutMode);
   const filterCss = getPhotoFilterCss(photo.filterPreset);
+  const fitMode = resolvePhotoFitMode(cfg, photo.mediaUrl);
+  const useContain = fitMode !== 'cover';
   const isPolaroid = layoutMode === 'polaroid-scatter' || photo.frameStyle === 'polaroid';
   const isArch = layoutMode === 'arch-gallery' || photo.frameStyle === 'arch';
   const isZoomMotion = cfg.photoMotion === 'tilt-3d';
+  const resolvedUrl = resolveMediaUrl(photo.mediaUrl);
 
   const cardInner = (
     <div
@@ -125,53 +129,86 @@ function PhotoMotionTile({
     >
       {photo.stickerTag && (
         <span
-          className="absolute right-3 top-3 z-10 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-md"
+          className="absolute right-3 top-3 z-20 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-md"
           style={{ background: cfg.accent }}
         >
           {photo.stickerTag}
         </span>
       )}
 
-      <div className="absolute left-3 top-3 z-10 rounded-full bg-black/50 p-1.5 text-white opacity-0 transition group-hover:opacity-100">
+      <div className="absolute left-3 top-3 z-20 rounded-full bg-black/50 p-1.5 text-white opacity-0 transition group-hover:opacity-100">
         <Maximize2 className="h-3 w-3" />
       </div>
 
       <div
         className={`relative w-full overflow-hidden ${imageHeightClass} ${
           isArch ? 'rounded-t-full rounded-b-xl' : 'rounded-lg'
-        }`}
+        } ${useContain ? (isPolaroid ? 'bg-slate-900' : 'bg-black') : 'bg-black'}`}
       >
         {photo.mediaType === 'VIDEO' ? (
           <>
+            {useContain && (
+              <>
+                <video
+                  src={resolvedUrl}
+                  muted
+                  loop
+                  autoPlay
+                  playsInline
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                  style={{ filter: filterCss }}
+                />
+                <div className="pointer-events-none absolute inset-0 bg-black/20" aria-hidden="true" />
+              </>
+            )}
             <video
-              src={resolveMediaUrl(photo.mediaUrl)}
+              src={resolvedUrl}
               muted
               loop
               autoPlay
               playsInline
-              className={`h-full w-full object-cover bg-black transition-transform duration-700 ${
-                isZoomMotion ? 'group-hover:scale-110' : 'group-hover:scale-105'
-              }`}
+              className={`relative z-[1] h-full w-full transition-transform duration-700 ${
+                useContain ? 'object-contain' : 'object-cover'
+              } ${isZoomMotion ? 'group-hover:scale-105' : 'group-hover:scale-[1.03]'}`}
               style={{ filter: filterCss }}
             />
-            <span className="absolute left-3 bottom-3 z-10 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold uppercase text-white backdrop-blur-md">
+            <span className="absolute left-3 bottom-3 z-20 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold uppercase text-white backdrop-blur-md">
               <Film className="h-3 w-3 text-amber-300" /> Video
             </span>
           </>
         ) : (
-          <img
-            src={resolveMediaUrl(photo.mediaUrl)}
-            alt={photo.caption || `Memory ${idx + 1}`}
-            loading="lazy"
-            className={`h-full w-full object-cover transition-transform duration-700 ${
-              isZoomMotion ? 'group-hover:scale-110' : 'group-hover:scale-105'
-            }`}
-            style={{ filter: filterCss }}
-          />
+          <>
+            {useContain && (
+              <>
+                <img
+                  src={resolvedUrl}
+                  alt=""
+                  aria-hidden="true"
+                  loading="lazy"
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                  style={{ filter: filterCss }}
+                />
+                <div
+                  className={`pointer-events-none absolute inset-0 ${isPolaroid ? 'bg-black/10' : 'bg-black/20'}`}
+                  aria-hidden="true"
+                />
+              </>
+            )}
+            <img
+              src={resolvedUrl}
+              alt={photo.caption || `Memory ${idx + 1}`}
+              loading="lazy"
+              className={`relative z-[1] h-full w-full transition-transform duration-700 ${
+                useContain ? 'object-contain' : 'object-cover'
+              } ${isZoomMotion ? 'group-hover:scale-105' : 'group-hover:scale-[1.03]'}`}
+              style={{ filter: filterCss }}
+            />
+          </>
         )}
 
         {photo.caption && !isPolaroid && (
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-3 text-xs sm:text-sm text-white">
+          <div className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/45 to-transparent ${compact ? 'p-2.5 text-xs' : 'p-3 text-xs sm:text-sm'} text-white`}>
             {photo.caption}
           </div>
         )}
@@ -283,9 +320,9 @@ export default function PhotoShowcaseGallery({
               </span>
               <span className="opacity-70">{photos.length} Frames • Swipe or Click</span>
             </div>
-            <div className="flex gap-4 overflow-x-auto pb-2 snap-x">
+            <div className="flex items-stretch gap-4 overflow-x-auto pb-2 snap-x">
               {photos.map((photo, idx) => (
-                <div key={photo.id || idx} className="w-60 sm:w-72 shrink-0 snap-center">
+                <div key={photo.id || idx} className="w-64 sm:w-80 shrink-0 snap-center">
                   <PhotoMotionTile
                     photo={photo}
                     idx={idx}
@@ -293,8 +330,9 @@ export default function PhotoShowcaseGallery({
                     speedMult={speedMult}
                     reducedMotion={reducedMotion}
                     layoutMode={layoutMode}
+                    compact={compact}
                     frameClass="rounded-xl border-2 border-zinc-700 bg-black p-2"
-                    imageHeightClass="aspect-[4/3]"
+                    imageHeightClass={compact ? 'h-48' : 'h-56 sm:h-64'}
                     onOpenLightbox={setLightboxIdx}
                   />
                 </div>
@@ -353,8 +391,9 @@ export default function PhotoShowcaseGallery({
                       speedMult={speedMult}
                       reducedMotion={reducedMotion}
                       layoutMode={layoutMode}
+                      compact={compact}
                       frameClass="rounded-2xl border border-white/20 bg-black/30 p-1.5"
-                      imageHeightClass="aspect-[4/3]"
+                      imageHeightClass={compact ? 'h-52' : 'aspect-[4/3]'}
                       onOpenLightbox={setLightboxIdx}
                     />
                   </div>
@@ -397,8 +436,9 @@ export default function PhotoShowcaseGallery({
                 speedMult={speedMult}
                 reducedMotion={reducedMotion}
                 layoutMode={layoutMode}
-                frameClass="w-full rounded-3xl border border-white/20 bg-black/30 shadow-2xl overflow-hidden"
-                imageHeightClass={compact ? 'aspect-[16/10]' : 'aspect-[4/3] sm:aspect-[16/10]'}
+                compact={compact}
+                frameClass="w-full rounded-3xl border border-white/20 bg-black shadow-2xl overflow-hidden"
+                imageHeightClass={compact ? 'h-[300px] sm:h-[360px]' : 'h-[62dvh] sm:h-[78dvh]'}
                 onOpenLightbox={setLightboxIdx}
               />
             ))}
@@ -409,9 +449,9 @@ export default function PhotoShowcaseGallery({
       default:
         return (
           <div
-            className={`grid gap-5 ${
+            className={`grid items-stretch gap-5 ${
               photos.length === 1
-                ? 'mx-auto max-w-sm grid-cols-1'
+                ? 'mx-auto max-w-md grid-cols-1'
                 : photos.length === 2
                 ? 'mx-auto max-w-2xl grid-cols-1 sm:grid-cols-2'
                 : compact
@@ -428,8 +468,9 @@ export default function PhotoShowcaseGallery({
                   speedMult={speedMult}
                   reducedMotion={reducedMotion}
                   layoutMode="polaroid-scatter"
+                  compact={compact}
                   frameClass="rounded-xl bg-white p-2.5 pb-6 text-slate-900 shadow-2xl"
-                  imageHeightClass="aspect-[4/3]"
+                  imageHeightClass={compact ? 'aspect-[4/3]' : 'aspect-[4/3] sm:aspect-[4/4]'}
                   onOpenLightbox={setLightboxIdx}
                 />
               </div>
@@ -490,22 +531,43 @@ export default function PhotoShowcaseGallery({
 
               <div className="relative overflow-hidden rounded-2xl border border-white/20 bg-black">
                 {photos[lightboxIdx].mediaType === 'VIDEO' ? (
-                  <video
-                    ref={lightboxVideoRef}
-                    src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
-                    controls
-                    autoPlay
-                    playsInline
-                    className="mx-auto max-h-[72dvh] w-full object-contain"
-                    style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}
-                  />
+                  <>
+                    <video
+                      src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
+                      muted
+                      loop
+                      autoPlay
+                      playsInline
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-55"
+                      style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}
+                    />
+                    <video
+                      ref={lightboxVideoRef}
+                      src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
+                      controls
+                      autoPlay
+                      playsInline
+                      className="relative z-[1] mx-auto max-h-[72dvh] w-full object-contain"
+                      style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}
+                    />
+                  </>
                 ) : (
-                  <img
-                    src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
-                    alt={photos[lightboxIdx].caption || `Memory ${lightboxIdx + 1}`}
-                    className="mx-auto max-h-[72dvh] w-auto object-contain"
-                    style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}
-                  />
+                  <>
+                    <img
+                      src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-55"
+                      style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}
+                    />
+                    <img
+                      src={resolveMediaUrl(photos[lightboxIdx].mediaUrl)}
+                      alt={photos[lightboxIdx].caption || `Memory ${lightboxIdx + 1}`}
+                      className="relative z-[1] mx-auto max-h-[72dvh] w-full object-contain"
+                      style={{ filter: getPhotoFilterCss(photos[lightboxIdx].filterPreset) }}
+                    />
+                  </>
                 )}
 
                 {photos.length > 1 && (

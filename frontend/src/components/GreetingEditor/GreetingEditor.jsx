@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Palette, Sliders, User, MessageSquare, Image as ImageIcon, Music, Sparkles,
-  Wand2, RefreshCw, Languages, Upload, ArrowUp, ArrowDown, ArrowRight, Trash2, Lock, Crop, Maximize2,
-  Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, RotateCcw, ShieldCheck, Volume2, X,
+  Wand2, RefreshCw, Languages, Upload, ArrowUp, ArrowDown, ArrowRight, Trash2, Lock, Unlock, Crop, Maximize2,
+  Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, EyeOff, RotateCcw, ShieldCheck, Volume2, X,
   Monitor, Smartphone, ChevronDown, Gift, Flame, Layers, Timer, Mail, KeyRound, Sun, Lightbulb, Snowflake, Star
 } from 'lucide-react';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
@@ -18,11 +18,13 @@ import {
   STICKER_PRESETS,
   MAX_PHOTOS_PER_GREETING,
   PHOTO_FILTERS,
+  PHOTO_FIT_OPTIONS,
   PHOTO_FRAME_STYLES,
   PHOTO_LAYOUT_THEMES,
   PHOTO_MOTION_OPTIONS,
   PHOTO_MOTION_SPEEDS,
   parseThemeConfig,
+  resolvePhotoFitMode,
   safeParseJsonArray,
 } from '../../utils/themeUtils';
 import GreetingExperiencePlayer from '../Animations/GreetingExperiencePlayer';
@@ -260,7 +262,9 @@ export default function GreetingEditor() {
   const voiceFileInputRef = useRef(null);
 
   // Publish privacy & link options
+  const [linkPasswordEnabled, setLinkPasswordEnabled] = useState(false);
   const [linkPassword, setLinkPassword] = useState('');
+  const [showLinkPassword, setShowLinkPassword] = useState(false);
   const [customSlug, setCustomSlug] = useState('');
 
   useEffect(() => {
@@ -384,7 +388,9 @@ export default function GreetingEditor() {
     setDraftSaved(false);
     setCustomSticker('');
     setNewChapter({ title: '', date: '', note: '' });
+    setLinkPasswordEnabled(false);
     setLinkPassword('');
+    setShowLinkPassword(false);
     setCustomSlug('');
     setPreviewRevealMode(false);
   };
@@ -882,12 +888,18 @@ export default function GreetingEditor() {
           const nextBgUrls = (Array.isArray(prevCfg.bgPhotoUrls) ? prevCfg.bgPhotoUrls : []).map((u) =>
             u === oldUrl ? uploaded.mediaUrl : u
           );
+          const nextFitMap = { ...(prevCfg.photoFitMap || {}), [uploaded.mediaUrl]: 'contain' };
           const nextCfg = {
             ...prevCfg,
             bgMode: 'photo',
             bgCustomPhotos: nextCustom,
             bgPhotoUrls: nextBgUrls.length > 0 ? nextBgUrls : [uploaded.mediaUrl],
             fullPagePhotoUrl: uploaded.mediaUrl,
+            fullPagePhotoFit: 'smart',
+            fullPagePhotoPosX: 50,
+            fullPagePhotoPosY: 50,
+            fullPagePhotoScale: 1,
+            photoFitMap: nextFitMap,
           };
           return { ...prev, customThemeConfigJson: JSON.stringify(nextCfg) };
         }, { step: 4 });
@@ -904,9 +916,10 @@ export default function GreetingEditor() {
             const wasFullPage = prevItem && prevCfg.fullPagePhotoUrl === prevItem.mediaUrl;
             const existingBgUrls = Array.isArray(prevCfg.bgPhotoUrls) ? prevCfg.bgPhotoUrls : [];
             const inBgList = prevItem && existingBgUrls.includes(prevItem.mediaUrl);
-            if (!makeFullPage && !wasFullPage && !inBgList) {
-              return { ...prev, media: nextMedia };
-            }
+            // Always fit the freshly cropped photo uncropped with blurred remaining fill
+            const nextFitMap = { ...(prevCfg.photoFitMap || {}) };
+            if (prevItem?.mediaUrl) delete nextFitMap[prevItem.mediaUrl];
+            nextFitMap[updatedItem.mediaUrl] = 'contain';
             const nextBgUrls = inBgList
               ? existingBgUrls.map((u) => (u === prevItem.mediaUrl ? updatedItem.mediaUrl : u))
               : makeFullPage
@@ -914,10 +927,11 @@ export default function GreetingEditor() {
               : existingBgUrls;
             const nextCfg = {
               ...prevCfg,
-              ...(makeFullPage ? { bgMode: 'photo', bgPhotoStyle: 'single' } : {}),
+              photoFitMap: nextFitMap,
+              ...(makeFullPage ? { bgMode: 'photo', bgPhotoStyle: 'single', fullPagePhotoFit: 'smart', fullPagePhotoPosX: 50, fullPagePhotoPosY: 50, fullPagePhotoScale: 1 } : {}),
               fullPagePhotoUrl: makeFullPage || wasFullPage ? updatedItem.mediaUrl : prevCfg.fullPagePhotoUrl,
               bgPhotoUrls: nextBgUrls,
-              fullPagePhotoFilter: updatedItem.filterPreset || 'none',
+              ...(makeFullPage || wasFullPage ? { fullPagePhotoFilter: updatedItem.filterPreset || 'none' } : {}),
             };
             return {
               ...prev,
@@ -1120,9 +1134,15 @@ export default function GreetingEditor() {
         pollJob(job.jobUuid);
       }
 
+      if (!asDraftOnly && linkPasswordEnabled && !linkPassword.trim()) {
+        setErrorMsg('Please enter a link password, or switch Password Protection to Disable for an open link.');
+        setPublishing(false);
+        return;
+      }
+
       const published = await wishoraApi.publishGreeting(saved.id, {
         isPublic: true,
-        password: linkPassword || null,
+        password: linkPasswordEnabled ? linkPassword.trim() : '',
         expiresAt: timingNow.expiresAt ? timingNow.expiresAt.toISOString() : null,
         expireAfterOpenMinutes: timingNow.expireAfterOpenMinutes || null,
         customSlug: customSlug.trim() || null,
@@ -1888,7 +1908,30 @@ export default function GreetingEditor() {
 
                   <div>
                     <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-amber-500">
-                      2. Photo Scroll &amp; Hover Motion
+                      2. Photo Visibility / Framing
+                    </label>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {PHOTO_FIT_OPTIONS.map((pf) => (
+                        <button
+                          key={pf.id}
+                          type="button"
+                          onClick={() => patchStudioConfig({ photoFit: pf.id }, 4)}
+                          className={`rounded-xl border p-2.5 text-left transition ${
+                            (effectiveCfg.photoFit || 'contain') === pf.id
+                              ? 'border-amber-400 bg-amber-400/15 text-amber-400'
+                              : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold">{pf.label}</div>
+                          <div className="mt-0.5 text-[10px] opacity-75 leading-snug">{pf.desc}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-amber-500">
+                      3. Photo Scroll &amp; Hover Motion
                     </label>
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       {PHOTO_MOTION_OPTIONS.map((pm) => (
@@ -2009,42 +2052,89 @@ export default function GreetingEditor() {
                           : effectiveCfg.fullPagePhotoUrl === item.mediaUrl);
                     return (
                       <div key={idx} className={`rounded-2xl border overflow-hidden bg-black/20 ${isFullPage ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-slate-200 dark:border-white/10'}`}>
-                        <div className="relative group">
+                        <div className="relative group bg-black/50 overflow-hidden">
                           {isVideo ? (
-                            <video
-                              src={resolveMediaUrl(item.mediaUrl)}
-                              muted
-                              loop
-                              autoPlay
-                              playsInline
-                              controls
-                              className="h-44 w-full object-cover bg-black"
-                              style={{ filter: filterCss }}
-                            />
+                            <>
+                              <video
+                                src={resolveMediaUrl(item.mediaUrl)}
+                                muted
+                                loop
+                                autoPlay
+                                playsInline
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                                style={{ filter: filterCss }}
+                              />
+                              <video
+                                src={resolveMediaUrl(item.mediaUrl)}
+                                muted
+                                loop
+                                autoPlay
+                                playsInline
+                                controls
+                                className={`relative z-[1] h-48 w-full ${
+                                  resolvePhotoFitMode(effectiveCfg, item.mediaUrl) === 'cover'
+                                    ? 'object-cover'
+                                    : 'object-contain'
+                                }`}
+                                style={{ filter: filterCss }}
+                              />
+                            </>
                           ) : (
-                            <img
-                              src={resolveMediaUrl(item.mediaUrl)}
-                              alt={`Memory ${idx + 1}`}
-                              onClick={() =>
-                                setCropModalState({
-                                  mode: 'edit',
-                                  index: idx,
-                                  imageSrc: item.mediaUrl,
-                                  fileName: `memory-${idx + 1}.jpg`,
-                                  filterPreset: item.filterPreset || 'none',
-                                })
-                              }
-                              className="h-44 w-full cursor-pointer object-cover"
-                              style={{ filter: filterCss }}
-                              title="Click to crop or adjust fit"
-                            />
+                            <>
+                              <img
+                                src={resolveMediaUrl(item.mediaUrl)}
+                                alt=""
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                                style={{ filter: filterCss }}
+                              />
+                              <img
+                                src={resolveMediaUrl(item.mediaUrl)}
+                                alt={`Memory ${idx + 1}`}
+                                onClick={() =>
+                                  setCropModalState({
+                                    mode: 'edit',
+                                    index: idx,
+                                    imageSrc: item.mediaUrl,
+                                    fileName: `memory-${idx + 1}.jpg`,
+                                    filterPreset: item.filterPreset || 'none',
+                                  })
+                                }
+                                className={`relative z-[1] h-48 w-full cursor-pointer ${
+                                  resolvePhotoFitMode(effectiveCfg, item.mediaUrl) === 'cover'
+                                    ? 'object-cover'
+                                    : 'object-contain'
+                                }`}
+                                style={{ filter: filterCss }}
+                                title="Click to crop or adjust fit"
+                              />
+                            </>
                           )}
-                          <div className="absolute left-2 top-2 flex gap-1">
+                          <div className="absolute left-2 top-2 z-10 flex gap-1">
                             <span className="rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase text-white backdrop-blur-md">
                               {isVideo ? 'VIDEO' : 'PHOTO'}
                             </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const currentFit = resolvePhotoFitMode(effectiveCfg, item.mediaUrl);
+                                const nextFit = currentFit === 'cover' ? 'contain' : 'cover';
+                                const nextMap = { ...(effectiveCfg.photoFitMap || {}), [item.mediaUrl]: nextFit };
+                                patchStudioConfig({ photoFitMap: nextMap }, 4);
+                              }}
+                              title="Toggle full uncropped view vs fill frame for this item"
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase backdrop-blur-md transition ${
+                                resolvePhotoFitMode(effectiveCfg, item.mediaUrl) === 'cover'
+                                  ? 'bg-sky-500/85 text-white hover:bg-sky-400'
+                                  : 'bg-emerald-500/85 text-slate-950 hover:bg-emerald-400'
+                              }`}
+                            >
+                              {resolvePhotoFitMode(effectiveCfg, item.mediaUrl) === 'cover' ? 'Fill' : 'Full'}
+                            </button>
                           </div>
-                          <div className="absolute right-2 top-2 flex gap-1.5">
+                          <div className="absolute right-2 top-2 z-10 flex gap-1.5">
                             {!isVideo && (
                               <button
                                 type="button"
@@ -2430,18 +2520,67 @@ export default function GreetingEditor() {
                           />
                         </div>
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">Optional Link Passcode</label>
-                        <input
-                          type="password"
-                          value={linkPassword}
-                          onChange={(e) => {
-                            setLinkPassword(e.target.value);
-                            markStepChanged(5);
-                          }}
-                          placeholder="Leave blank for open link"
-                          className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                        />
+                      <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/15 bg-white/50 dark:bg-white/[0.03] p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="flex items-center gap-1.5 text-xs font-semibold">
+                              {linkPasswordEnabled ? (
+                                <Lock className="h-3.5 w-3.5 text-amber-400" />
+                              ) : (
+                                <Unlock className="h-3.5 w-3.5 text-emerald-400" />
+                              )}
+                              Link Password
+                            </span>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {linkPasswordEnabled
+                                ? 'Passcode required to open link'
+                                : 'Open link — anyone can view'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={linkPasswordEnabled}
+                            onClick={() => {
+                              setLinkPasswordEnabled((prev) => {
+                                const next = !prev;
+                                if (!next) setLinkPassword('');
+                                return next;
+                              });
+                              markStepChanged(5);
+                            }}
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
+                              linkPasswordEnabled
+                                ? 'border-amber-400 bg-amber-400 text-slate-950'
+                                : 'border-slate-300 dark:border-white/20 bg-white/70 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:border-amber-400/50'
+                            }`}
+                          >
+                            {linkPasswordEnabled ? 'Enabled' : 'Disabled'}
+                          </button>
+                        </div>
+
+                        {linkPasswordEnabled && (
+                          <div className="relative">
+                            <input
+                              type={showLinkPassword ? 'text' : 'password'}
+                              value={linkPassword}
+                              onChange={(e) => {
+                                setLinkPassword(e.target.value);
+                                markStepChanged(5);
+                              }}
+                              placeholder="Enter link password"
+                              className="w-full rounded-xl border border-amber-400/40 bg-white/90 dark:bg-white/5 px-3 py-2 pr-9 text-xs focus:border-amber-400 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowLinkPassword((s) => !s)}
+                              aria-label={showLinkPassword ? 'Hide password' : 'Show password'}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-400"
+                            >
+                              {showLinkPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
 

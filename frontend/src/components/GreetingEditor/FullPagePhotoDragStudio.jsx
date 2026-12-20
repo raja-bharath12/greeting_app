@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Check,
   Crop,
@@ -6,9 +6,11 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   Maximize2,
+  Monitor,
   Move,
   Palette,
   RotateCcw,
+  Smartphone,
   Sparkles,
   Upload,
   X,
@@ -29,8 +31,9 @@ const PHOTO_BG_STYLES = [
 ];
 
 const FIT_MODES = [
-  { id: 'cover', label: 'Fill Full Page (Drag & Zoom)' },
+  { id: 'smart', label: 'Smart Full Fit (Whole + Blur)' },
   { id: 'contain', label: 'Fit Whole Media (Uncropped)' },
+  { id: 'cover', label: 'Fill Full Page (Drag & Zoom)' },
   { id: 'fill', label: 'Stretch Full Page (100%)' },
 ];
 
@@ -49,6 +52,7 @@ export default function FullPagePhotoDragStudio({
 }) {
   const padRef = useRef(null);
   const dragRef = useRef(null);
+  const [previewAspect, setPreviewAspect] = useState('desktop');
 
   const bgMode = effectiveCfg.bgMode || 'default';
   const bgPhotoStyle = effectiveCfg.bgPhotoStyle || 'single';
@@ -118,8 +122,13 @@ export default function FullPagePhotoDragStudio({
     ? Number(effectiveCfg.fullPageVideoOverlay ?? 0.45)
     : Number(effectiveCfg.fullPagePhotoOverlay ?? 0.45);
   const activeFit = isVideoMode
-    ? effectiveCfg.fullPageVideoFit || 'cover'
-    : effectiveCfg.fullPagePhotoFit || 'cover';
+    ? effectiveCfg.fullPageVideoFit || 'smart'
+    : effectiveCfg.fullPagePhotoFit || 'smart';
+  const useSmartBg = activeFit === 'smart' || activeFit === 'contain';
+  const previewFrameCls =
+    previewAspect === 'mobile'
+      ? 'aspect-[9/16] max-w-[230px]'
+      : 'aspect-[16/10] max-w-md';
   const filterCss = PHOTO_FILTERS.find((f) => f.id === effectiveCfg.fullPagePhotoFilter)?.css || 'none';
 
   const selectBgMode = (nextMode) => {
@@ -454,27 +463,64 @@ export default function FullPagePhotoDragStudio({
             </div>
           )}
 
+          {/* Preview Aspect Switcher */}
+          {((bgPhotoStyle === 'collage' && selectedBgPhotoUrls.length > 0) || (bgPhotoStyle === 'single' && activePhotoUrl)) && (
+            <div className="flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPreviewAspect('desktop')}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
+                  previewAspect === 'desktop'
+                    ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                    : 'border-white/10 text-slate-400 hover:border-amber-400/40'
+                }`}
+              >
+                <Monitor className="h-3 w-3" /> Desktop 16:10
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewAspect('mobile')}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
+                  previewAspect === 'mobile'
+                    ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                    : 'border-white/10 text-slate-400 hover:border-amber-400/40'
+                }`}
+              >
+                <Smartphone className="h-3 w-3" /> Mobile 9:16
+              </button>
+            </div>
+          )}
+
           {/* Live Stage Drag / Collage Preview */}
           {bgPhotoStyle === 'collage' && selectedBgPhotoUrls.length > 0 && (
             <div className="space-y-2">
-              <div className="relative mx-auto aspect-[16/10] w-full max-w-md overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-black shadow-xl">
+              <div className={`relative mx-auto ${previewFrameCls} w-full overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-black shadow-xl`}>
                 <div className={`grid h-full w-full gap-0.5 auto-rows-fr ${collageMeta.gridClass}`}>
                   {selectedBgPhotoUrls.slice(0, 10).map((url, idx) => (
                     <div key={idx} className={`relative overflow-hidden ${collageMeta.spanAt(idx)}`}>
+                      {useSmartBg && (
+                        <img
+                          src={resolveMediaUrl(url)}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                          style={{ filter: filterCss }}
+                        />
+                      )}
                       <img
                         src={resolveMediaUrl(url)}
                         alt={`Collage tile ${idx + 1}`}
-                        className="h-full w-full object-cover"
+                        className={`relative z-[1] h-full w-full ${useSmartBg ? 'object-contain' : 'object-cover'}`}
                         style={{ filter: filterCss }}
                       />
                     </div>
                   ))}
                 </div>
                 <div
-                  className="pointer-events-none absolute inset-0"
+                  className="pointer-events-none absolute inset-0 z-[2]"
                   style={{ background: `rgba(8, 6, 14, ${overlay})` }}
                 />
-                <div className="pointer-events-none absolute inset-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-white/40 text-center text-white">
+                <div className="pointer-events-none absolute inset-4 z-[3] flex flex-col items-center justify-center rounded-xl border border-dashed border-white/40 text-center text-white">
                   <LayoutGrid className="h-4 w-4 mb-1" style={{ color: accentColor }} />
                   <span className="text-[11px] font-bold uppercase tracking-widest">
                     Collage Background ({selectedBgPhotoUrls.length} Photos)
@@ -491,14 +537,24 @@ export default function FullPagePhotoDragStudio({
               onPointerMove={handleDragMove}
               onPointerUp={handleDragEnd}
               onPointerCancel={handleDragEnd}
-              className="relative mx-auto aspect-[16/10] w-full max-w-md overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-black select-none touch-none cursor-grab active:cursor-grabbing shadow-xl"
+              className={`relative mx-auto ${previewFrameCls} w-full overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-black select-none touch-none cursor-grab active:cursor-grabbing shadow-xl`}
             >
+              {useSmartBg && (
+                <img
+                  src={resolveMediaUrl(activePhotoUrl)}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                  style={{ filter: filterCss }}
+                />
+              )}
               <img
                 src={resolveMediaUrl(activePhotoUrl)}
                 alt="Single background drag preview"
                 draggable={false}
-                className={`pointer-events-none h-full w-full ${
-                  activeFit === 'contain' ? 'object-contain' : activeFit === 'fill' ? 'object-fill' : 'object-cover'
+                className={`pointer-events-none relative z-[1] h-full w-full ${
+                  useSmartBg ? 'object-contain' : activeFit === 'fill' ? 'object-fill' : 'object-cover'
                 }`}
                 style={{
                   objectPosition: `${posX}% ${posY}%`,
@@ -508,10 +564,10 @@ export default function FullPagePhotoDragStudio({
                 }}
               />
               <div
-                className="pointer-events-none absolute inset-0"
+                className="pointer-events-none absolute inset-0 z-[2]"
                 style={{ background: `rgba(8, 6, 14, ${overlay})` }}
               />
-              <div className="pointer-events-none absolute inset-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-white/40 text-center text-white/90">
+              <div className="pointer-events-none absolute inset-4 z-[3] flex flex-col items-center justify-center rounded-xl border border-dashed border-white/40 text-center text-white/90">
                 <Sparkles className="h-4 w-4 mb-1" style={{ color: accentColor }} />
                 <span className="text-[11px] font-bold uppercase tracking-widest">Greeting Safe Area</span>
                 <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 text-[10px]">
@@ -522,7 +578,7 @@ export default function FullPagePhotoDragStudio({
           )}
 
           {bgPhotoStyle === 'single' && activePhotoUrl && (
-            <div className="grid gap-1.5 sm:grid-cols-3">
+            <div className="grid gap-1.5 sm:grid-cols-2">
               {FIT_MODES.map((m) => (
                 <button
                   key={m.id}
@@ -678,22 +734,58 @@ export default function FullPagePhotoDragStudio({
 
           {activeVideoUrl ? (
             <>
+              <div className="flex items-center justify-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPreviewAspect('desktop')}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
+                    previewAspect === 'desktop'
+                      ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                      : 'border-white/10 text-slate-400 hover:border-amber-400/40'
+                  }`}
+                >
+                  <Monitor className="h-3 w-3" /> Desktop 16:10
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewAspect('mobile')}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
+                    previewAspect === 'mobile'
+                      ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                      : 'border-white/10 text-slate-400 hover:border-amber-400/40'
+                  }`}
+                >
+                  <Smartphone className="h-3 w-3" /> Mobile 9:16
+                </button>
+              </div>
+
               <div
                 ref={padRef}
                 onPointerDown={handleDragStart}
                 onPointerMove={handleDragMove}
                 onPointerUp={handleDragEnd}
                 onPointerCancel={handleDragEnd}
-                className="relative mx-auto aspect-[16/10] w-full max-w-md overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-black select-none touch-none cursor-grab active:cursor-grabbing shadow-xl"
+                className={`relative mx-auto ${previewFrameCls} w-full overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-black select-none touch-none cursor-grab active:cursor-grabbing shadow-xl`}
               >
+                {useSmartBg && (
+                  <video
+                    src={resolveMediaUrl(activeVideoUrl)}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                  />
+                )}
                 <video
                   src={resolveMediaUrl(activeVideoUrl)}
                   autoPlay
                   muted
                   loop
                   playsInline
-                  className={`pointer-events-none h-full w-full ${
-                    activeFit === 'contain' ? 'object-contain' : activeFit === 'fill' ? 'object-fill' : 'object-cover'
+                  className={`pointer-events-none relative z-[1] h-full w-full ${
+                    useSmartBg ? 'object-contain' : activeFit === 'fill' ? 'object-fill' : 'object-cover'
                   }`}
                   style={{
                     objectPosition: `${posX}% ${posY}%`,
@@ -702,10 +794,10 @@ export default function FullPagePhotoDragStudio({
                   }}
                 />
                 <div
-                  className="pointer-events-none absolute inset-0"
+                  className="pointer-events-none absolute inset-0 z-[2]"
                   style={{ background: `rgba(8, 6, 14, ${overlay})` }}
                 />
-                <div className="pointer-events-none absolute inset-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-white/40 text-center text-white">
+                <div className="pointer-events-none absolute inset-4 z-[3] flex flex-col items-center justify-center rounded-xl border border-dashed border-white/40 text-center text-white">
                   <Film className="h-4 w-4 mb-1" style={{ color: accentColor }} />
                   <span className="text-[11px] font-bold uppercase tracking-widest">Live Video Background</span>
                   <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 text-[10px]">
@@ -714,7 +806,7 @@ export default function FullPagePhotoDragStudio({
                 </div>
               </div>
 
-              <div className="grid gap-1.5 sm:grid-cols-3">
+              <div className="grid gap-1.5 sm:grid-cols-2">
                 {FIT_MODES.map((m) => (
                   <button
                     key={m.id}

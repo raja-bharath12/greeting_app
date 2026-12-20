@@ -222,17 +222,6 @@ export default function WatchGreetingPage() {
     }
   };
 
-  const handleSwitchViewer = () => {
-    try {
-      sessionStorage.removeItem(viewerStorageKey);
-    } catch {
-      // Ignore storage errors
-    }
-    setViewerNameDraft(viewerName);
-    setViewerName('');
-    setCheckinError('');
-  };
-
   if (!viewerName) {
     return (
       <div
@@ -308,7 +297,6 @@ export default function WatchGreetingPage() {
           fullScreen
           unlockedPassword={password}
           viewerName={viewerName}
-          onChangeViewerName={handleSwitchViewer}
         />
       </div>
       <div className="relative z-20 py-4 px-4 text-center flex flex-wrap items-center justify-center gap-2">

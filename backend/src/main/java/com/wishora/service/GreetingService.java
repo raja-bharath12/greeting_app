@@ -246,6 +246,27 @@ public class GreetingService {
     }
 
     @Transactional
+    public GreetingDto updateLinkPassword(Long greetingId, LinkPasswordRequest req, AuthenticatedUser principal) {
+        Greeting g = greetingRepository.findById(greetingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));
+        assertCanAccessOwnedGreeting(g, principal, "update password for");
+        SharedLink link = sharedLinkRepository.findTopByGreetingIdOrderByCreatedAtDesc(greetingId)
+                .orElseThrow(() -> new BadRequestException("Publish this greeting first before setting a link password."));
+        boolean enable = req != null && Boolean.TRUE.equals(req.enabled());
+        if (enable) {
+            String pwd = req.password() != null ? req.password().trim() : "";
+            if (pwd.isEmpty()) {
+                throw new BadRequestException("Please enter a password to enable link protection.");
+            }
+            link.setPasswordHash(passwordEncoder.encode(pwd));
+        } else {
+            link.setPasswordHash(null);
+        }
+        sharedLinkRepository.save(link);
+        return toDto(g);
+    }
+
+    @Transactional
     public void revokeLink(Long greetingId, AuthenticatedUser principal) {
         Greeting g = greetingRepository.findById(greetingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Greeting not found: " + greetingId));

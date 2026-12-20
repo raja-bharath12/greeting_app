@@ -20,8 +20,9 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.awt.*;
-import java.awt.geom.RoundRectangle2D;
-import java.awt.image.BufferedImage;
+import java.awt.color.ColorSpace;
+import java.awt.geom.*;
+import java.awt.image.*;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -116,15 +117,7 @@ public class OfflineExportService {
         List<GreetingMedia> mediaList = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId());
         String effCfgJson = greetingService.resolveEffectiveThemeConfig(g);
         ThemePalette palette = parsePalette(effCfgJson, g);
-        String scene3d = "aurora";
-        String motif = "";
-        try {
-            JsonNode cfgNode = effCfgJson != null && !effCfgJson.isBlank() ? objectMapper.readTree(effCfgJson) : null;
-            if (cfgNode != null && cfgNode.hasNonNull("scene3d")) scene3d = cfgNode.get("scene3d").asText("aurora");
-            if (cfgNode != null && cfgNode.hasNonNull("motif")) motif = cfgNode.get("motif").asText("");
-        } catch (Exception ignored) {
-            // Fall back to defaults
-        }
+        ThemeVisualConfig visual = parseVisualConfig(effCfgJson);
 
         List<Map<String, Object>> embeddedPhotos = new ArrayList<>();
         for (GreetingMedia m : mediaList) {
@@ -142,7 +135,21 @@ public class OfflineExportService {
                 item.put("filterPreset", m.getFilterPreset() != null ? m.getFilterPreset() : "none");
                 item.put("frameStyle", m.getFrameStyle() != null ? m.getFrameStyle() : "clean");
                 item.put("stickerTag", m.getStickerTag() != null ? m.getStickerTag() : "");
+                item.put("fitMode", visual.resolveFitMode(m.getMediaUrl()));
                 embeddedPhotos.add(item);
+            }
+        }
+
+        List<String> bgPhotoDataUris = new ArrayList<>();
+        if ("photo".equalsIgnoreCase(visual.bgMode)) {
+            for (String bgUrl : visual.bgPhotoUrls) {
+                Optional<LoadedAsset> loaded = storageService.loadAssetBytes(bgUrl, MAX_PHOTO_ASSET_BYTES);
+                String dataUri = loaded
+                        .map(a -> "data:" + a.contentType() + ";base64," + Base64.getEncoder().encodeToString(a.bytes()))
+                        .orElse(bgUrl);
+                if (dataUri != null && !dataUri.isBlank()) {
+                    bgPhotoDataUris.add(dataUri);
+                }
             }
         }
 
@@ -174,8 +181,21 @@ public class OfflineExportService {
         payload.put("accent", palette.accentHex);
         payload.put("secondary", palette.secondaryHex);
         payload.put("lightBg", palette.lightBg);
-        payload.put("scene3d", scene3d);
-        payload.put("motif", motif);
+        payload.put("scene3d", visual.scene3d);
+        payload.put("motif", visual.motif);
+        payload.put("pattern", visual.pattern);
+        payload.put("cardStyle", visual.cardStyle);
+        payload.put("photoLayout", visual.photoLayout);
+        payload.put("photoFit", visual.photoFit);
+        payload.put("bgMode", visual.bgMode);
+        payload.put("bgPhotoStyle", visual.bgPhotoStyle);
+        payload.put("bgPhotoUrls", bgPhotoDataUris);
+        payload.put("fullPagePhotoFit", visual.fullPagePhotoFit);
+        payload.put("fullPagePhotoPosX", visual.fullPagePhotoPosX);
+        payload.put("fullPagePhotoPosY", visual.fullPagePhotoPosY);
+        payload.put("fullPagePhotoScale", visual.fullPagePhotoScale);
+        payload.put("fullPagePhotoOverlay", visual.fullPagePhotoOverlay);
+        payload.put("fullPagePhotoFilter", visual.fullPagePhotoFilter);
         payload.put("photos", embeddedPhotos);
         payload.put("chapters", parseChapters(g.getChaptersJson()));
         payload.put("stickers", parseStringList(g.getStickersJson()));
@@ -205,17 +225,23 @@ public class OfflineExportService {
     public byte[] exportPosterPng(Greeting g) throws IOException {
         String effCfgJson = greetingService.resolveEffectiveThemeConfig(g);
         ThemePalette palette = parsePalette(effCfgJson, g);
-        String scene3d = "aurora";
-        String motif = "";
-        try {
-            JsonNode cfgNode = effCfgJson != null && !effCfgJson.isBlank() ? objectMapper.readTree(effCfgJson) : null;
-            if (cfgNode != null && cfgNode.hasNonNull("scene3d")) scene3d = cfgNode.get("scene3d").asText("aurora");
-            if (cfgNode != null && cfgNode.hasNonNull("motif")) motif = cfgNode.get("motif").asText("");
-        } catch (Exception ignored) {
-            // Fall back to defaults
+        ThemeVisualConfig visual = parseVisualConfig(effCfgJson);
+        List<BufferedImage> bgImages = loadBgPhotoImages(visual);
+        List<GreetingMedia> photoRows = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId()).stream()
+                .filter(m -> !"AUDIO".equalsIgnoreCase(m.getMediaType()) && !"VIDEO".equalsIgnoreCase(m.getMediaType()))
+                .toList();
+        PhotoEntry featured = null;
+        if (!photoRows.isEmpty()) {
+            GreetingMedia first = photoRows.get(0);
+            BufferedImage img = decodePhotoImage(first.getMediaUrl());
+            if (img != null) {
+                featured = new PhotoEntry(img, nonNull(first.getCaption(), ""),
+                        nonNull(first.getFilterPreset(), "none"),
+                        nonNull(first.getFrameStyle(), "clean"),
+                        nonNull(first.getStickerTag(), ""),
+                        visual.resolveFitMode(first.getMediaUrl()));
+            }
         }
-        List<BufferedImage> photos = loadGreetingPhotoImages(g.getId(), 1);
-        BufferedImage featuredPhoto = photos.isEmpty() ? null : photos.get(0);
 
         int width = 1080;
         int height = 1350;
@@ -223,7 +249,7 @@ public class OfflineExportService {
         Graphics2D g2d = canvas.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, width, height, palette);
+            paintGreetingBackdrop(g2d, width, height, palette, visual, bgImages, 0);
             paintFrame(g2d, width, height, palette);
 
             drawCenteredPill(g2d, palette.occasionName.toUpperCase(Locale.ROOT), width, 118, palette);
@@ -235,13 +261,15 @@ public class OfflineExportService {
             g2d.setColor(palette.primaryText);
             cursorY = drawWrappedCenteredText(g2d, recipient, width, width - 190, cursorY, 74, 2);
 
-            if (featuredPhoto != null) {
+            if (featured != null) {
                 cursorY += 16;
-                int frameW = 720;
-                int frameH = 400;
+                int frameW = 760;
+                int frameH = 440;
                 int frameX = (width - frameW) / 2;
-                drawFramedImage(g2d, featuredPhoto, frameX, cursorY, frameW, frameH, palette.accentColor);
-                cursorY += frameH + 48;
+                drawFramedImage(g2d, featured.image, frameX, cursorY, frameW, frameH, palette.accentColor,
+                        featured.fitMode, featured.filterPreset);
+                drawStickerPill(g2d, featured.stickerTag, frameX + frameW - 14, cursorY + 14, palette.accentColor);
+                cursorY += frameH + 46;
             } else {
                 cursorY += 42;
             }
@@ -250,7 +278,7 @@ public class OfflineExportService {
             int msgFontSize = msg.length() > 380 ? 28 : msg.length() > 200 ? 32 : 36;
             g2d.setFont(pickFont(Font.SANS_SERIF, Font.PLAIN, msgFontSize));
             g2d.setColor(palette.bodyText);
-            int maxLines = featuredPhoto != null ? 10 : 16;
+            int maxLines = featured != null ? 9 : 16;
             drawWrappedCenteredText(g2d, msg, width, width - 210, cursorY, msgFontSize + 16, maxLines);
 
             // Sender signoff
@@ -276,15 +304,8 @@ public class OfflineExportService {
     public byte[] exportMemoryBookPdf(Greeting g) throws IOException {
         String effCfgJson = greetingService.resolveEffectiveThemeConfig(g);
         ThemePalette palette = parsePalette(effCfgJson, g);
-        String scene3d = "aurora";
-        String motif = "";
-        try {
-            JsonNode cfgNode = effCfgJson != null && !effCfgJson.isBlank() ? objectMapper.readTree(effCfgJson) : null;
-            if (cfgNode != null && cfgNode.hasNonNull("scene3d")) scene3d = cfgNode.get("scene3d").asText("aurora");
-            if (cfgNode != null && cfgNode.hasNonNull("motif")) motif = cfgNode.get("motif").asText("");
-        } catch (Exception ignored) {
-            // Fall back to defaults
-        }
+        ThemeVisualConfig visual = parseVisualConfig(effCfgJson);
+        List<BufferedImage> bgImages = loadBgPhotoImages(visual);
         List<GreetingMedia> mediaRows = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId()).stream()
                 .filter(m -> !"AUDIO".equalsIgnoreCase(m.getMediaType()) && !"VIDEO".equalsIgnoreCase(m.getMediaType()))
                 .toList();
@@ -292,7 +313,11 @@ public class OfflineExportService {
         for (GreetingMedia m : mediaRows) {
             BufferedImage img = decodePhotoImage(m.getMediaUrl());
             if (img != null) {
-                photoEntries.add(new PhotoEntry(img, nonNull(m.getCaption(), "")));
+                photoEntries.add(new PhotoEntry(img, nonNull(m.getCaption(), ""),
+                        nonNull(m.getFilterPreset(), "none"),
+                        nonNull(m.getFrameStyle(), "clean"),
+                        nonNull(m.getStickerTag(), ""),
+                        visual.resolveFitMode(m.getMediaUrl())));
             }
         }
         List<Map<String, String>> chapters = parseChapters(g.getChaptersJson());
@@ -303,17 +328,17 @@ public class OfflineExportService {
         int pageH = 1754;
 
         // Page 1: Cover & Full Letter + Secret Note
-        pages.add(renderPdfCoverLetterPage(g, palette, stickers, pageW, pageH));
+        pages.add(renderPdfCoverLetterPage(g, palette, visual, bgImages, stickers, pageW, pageH));
 
         // Page 2 (optional): Memory Chapters
         if (!chapters.isEmpty()) {
-            pages.add(renderPdfChaptersPage(g, palette, chapters, pageW, pageH));
+            pages.add(renderPdfChaptersPage(g, palette, visual, bgImages, chapters, pageW, pageH));
         }
 
-        // Pages 3+: Photo Album (2 framed photos per A4 page)
+        // Pages 3+: Photo Album (2 framed uncropped photos per A4 page)
         for (int i = 0; i < photoEntries.size(); i += 2) {
             List<PhotoEntry> pair = photoEntries.subList(i, Math.min(i + 2, photoEntries.size()));
-            pages.add(renderPdfPhotoAlbumPage(g, palette, pair, i + 1, photoEntries.size(), pageW, pageH));
+            pages.add(renderPdfPhotoAlbumPage(g, palette, visual, bgImages, pair, i + 1, photoEntries.size(), pageW, pageH));
         }
 
         return encodeImagesAsPdf14(pages);
@@ -328,27 +353,26 @@ public class OfflineExportService {
         }
         String effCfgJson = greetingService.resolveEffectiveThemeConfig(g);
         ThemePalette palette = parsePalette(effCfgJson, g);
-        String scene3d = "aurora";
-        String motif = "";
-        try {
-            JsonNode cfgNode = effCfgJson != null && !effCfgJson.isBlank() ? objectMapper.readTree(effCfgJson) : null;
-            if (cfgNode != null && cfgNode.hasNonNull("scene3d")) scene3d = cfgNode.get("scene3d").asText("aurora");
-            if (cfgNode != null && cfgNode.hasNonNull("motif")) motif = cfgNode.get("motif").asText("");
-        } catch (Exception ignored) {
-            // Fall back to defaults
-        }
+        ThemeVisualConfig visual = parseVisualConfig(effCfgJson);
+        List<BufferedImage> bgImages = loadBgPhotoImages(visual);
         boolean vertical = "9:16".equals(g.getVideoAspectRatio());
         int w = vertical ? 720 : 1280;
         int h = vertical ? 1280 : 720;
 
         List<GreetingMedia> mediaRows = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId()).stream()
-                .filter(m -> !"AUDIO".equalsIgnoreCase(m.getMediaType()) && !"VIDEO".equalsIgnoreCase(m.getMediaType()))
+                .filter(m -> !"AUDIO".equalsIgnoreCase(m.getMediaType()))
                 .toList();
         List<PhotoEntry> photos = new ArrayList<>();
         for (GreetingMedia m : mediaRows) {
-            BufferedImage img = decodePhotoImage(m.getMediaUrl());
+            BufferedImage img = "VIDEO".equalsIgnoreCase(m.getMediaType())
+                    ? extractVideoPosterFrame(m.getMediaUrl())
+                    : decodePhotoImage(m.getMediaUrl());
             if (img != null) {
-                photos.add(new PhotoEntry(img, nonNull(m.getCaption(), "")));
+                photos.add(new PhotoEntry(img, nonNull(m.getCaption(), ""),
+                        nonNull(m.getFilterPreset(), "none"),
+                        nonNull(m.getFrameStyle(), "clean"),
+                        nonNull(m.getStickerTag(), ""),
+                        visual.resolveFitMode(m.getMediaUrl())));
             }
         }
         List<Map<String, String>> chapters = parseChapters(g.getChaptersJson());
@@ -359,33 +383,55 @@ public class OfflineExportService {
             int idx = 0;
 
             Path titlePng = workDir.resolve("slide_" + (idx++) + ".png");
-            ImageIO.write(renderVideoTitleSlide(g, palette, w, h), "png", titlePng.toFile());
+            ImageIO.write(renderVideoTitleSlide(g, palette, visual, bgImages, idx, w, h), "png", titlePng.toFile());
             slides.add(new SlideSpec(titlePng, 3.5));
 
             Path msgPng = workDir.resolve("slide_" + (idx++) + ".png");
-            ImageIO.write(renderVideoMessageSlide(g, palette, w, h), "png", msgPng.toFile());
+            ImageIO.write(renderVideoMessageSlide(g, palette, visual, bgImages, idx, w, h), "png", msgPng.toFile());
             slides.add(new SlideSpec(msgPng, 6.0));
 
-            for (PhotoEntry pe : photos) {
-                Path pPng = workDir.resolve("slide_" + (idx++) + ".png");
-                ImageIO.write(renderVideoPhotoSlide(pe, palette, w, h), "png", pPng.toFile());
-                slides.add(new SlideSpec(pPng, 3.5));
+            // Respect the user's selected photoLayout & keep photos fully visible
+            if (!photos.isEmpty()) {
+                String layout = visual.photoLayout;
+                if ("bento-collage".equals(layout) && photos.size() > 1) {
+                    int perSlide = vertical ? 4 : 6;
+                    for (int i = 0; i < photos.size(); i += perSlide) {
+                        List<PhotoEntry> batch = photos.subList(i, Math.min(i + perSlide, photos.size()));
+                        Path pPng = workDir.resolve("slide_" + (idx++) + ".png");
+                        ImageIO.write(renderVideoMultiPhotoSlide(batch, layout, palette, visual, bgImages, idx, w, h), "png", pPng.toFile());
+                        slides.add(new SlideSpec(pPng, batch.size() > 2 ? 4.8 : 3.8));
+                    }
+                } else if (("polaroid-scatter".equals(layout) || "arch-gallery".equals(layout)) && photos.size() > 1) {
+                    int perSlide = vertical ? 2 : Math.min(3, photos.size());
+                    for (int i = 0; i < photos.size(); i += perSlide) {
+                        List<PhotoEntry> batch = photos.subList(i, Math.min(i + perSlide, photos.size()));
+                        Path pPng = workDir.resolve("slide_" + (idx++) + ".png");
+                        ImageIO.write(renderVideoMultiPhotoSlide(batch, layout, palette, visual, bgImages, idx, w, h), "png", pPng.toFile());
+                        slides.add(new SlideSpec(pPng, 4.0));
+                    }
+                } else {
+                    for (int i = 0; i < photos.size(); i++) {
+                        Path pPng = workDir.resolve("slide_" + (idx++) + ".png");
+                        ImageIO.write(renderVideoPhotoSlide(photos.get(i), layout, i, palette, visual, bgImages, idx, w, h), "png", pPng.toFile());
+                        slides.add(new SlideSpec(pPng, 3.6));
+                    }
+                }
             }
 
             if (!chapters.isEmpty()) {
                 Path chapPng = workDir.resolve("slide_" + (idx++) + ".png");
-                ImageIO.write(renderVideoChaptersSlide(chapters, palette, w, h), "png", chapPng.toFile());
+                ImageIO.write(renderVideoChaptersSlide(chapters, palette, visual, bgImages, idx, w, h), "png", chapPng.toFile());
                 slides.add(new SlideSpec(chapPng, 4.5));
             }
 
             if (g.getSecretMessage() != null && !g.getSecretMessage().isBlank()) {
                 Path secPng = workDir.resolve("slide_" + (idx++) + ".png");
-                ImageIO.write(renderVideoSecretSlide(g.getSecretMessage(), palette, w, h), "png", secPng.toFile());
+                ImageIO.write(renderVideoSecretSlide(g.getSecretMessage(), palette, visual, bgImages, idx, w, h), "png", secPng.toFile());
                 slides.add(new SlideSpec(secPng, 4.0));
             }
 
             Path outroPng = workDir.resolve("slide_" + (idx++) + ".png");
-            ImageIO.write(renderVideoClosingSlide(g, palette, w, h), "png", outroPng.toFile());
+            ImageIO.write(renderVideoClosingSlide(g, palette, visual, bgImages, idx, w, h), "png", outroPng.toFile());
             slides.add(new SlideSpec(outroPng, 3.5));
 
             // Prepare ffconcat input file
@@ -395,13 +441,18 @@ public class OfflineExportService {
                 concat.append("file '").append(s.path.getFileName().toString()).append("'\n");
                 concat.append("duration ").append(String.format(Locale.US, "%.2f", s.durationSec)).append("\n");
             }
-            // ffconcat requires repeating the last file without duration
             SlideSpec last = slides.get(slides.size() - 1);
             concat.append("file '").append(last.path.getFileName().toString()).append("'\n");
             Files.writeString(concatTxt, concat.toString(), StandardCharsets.UTF_8);
 
-            // Resolve audio (prefer voice + music, or whichever exists)
-            Path audioFile = materializePreferredAudio(g, workDir);
+            // Resolve both music & voice so we can mix them together via FFmpeg amix
+            String voiceUrl = (g.getCustomVoiceUrl() != null && !g.getCustomVoiceUrl().isBlank())
+                    ? g.getCustomVoiceUrl()
+                    : g.getVoiceAudioUrl();
+            if (voiceUrl != null && voiceUrl.contains("-dev-chime")) voiceUrl = null;
+            String musicUrl = greetingService.resolveEffectiveMusicAudioUrl(g);
+            Path musicFile = materializeAudioFile(musicUrl, "music", workDir);
+            Path voiceFile = materializeAudioFile(voiceUrl, "voice", workDir);
             Path outMp4 = workDir.resolve("keepsake.mp4");
 
             List<String> cmd = new ArrayList<>();
@@ -414,8 +465,8 @@ public class OfflineExportService {
             cmd.add("-i");
             cmd.add(concatTxt.toAbsolutePath().toString());
 
-            if (audioFile != null) {
-                double startSec = g.getMusicStartSec() != null && g.getMusicStartSec() > 0 ? g.getMusicStartSec() : 0.0;
+            double startSec = g.getMusicStartSec() != null && g.getMusicStartSec() > 0 ? g.getMusicStartSec() : 0.0;
+            if (musicFile != null) {
                 if (startSec > 0) {
                     cmd.add("-ss");
                     cmd.add(String.format(Locale.US, "%.2f", startSec));
@@ -423,7 +474,11 @@ public class OfflineExportService {
                 cmd.add("-stream_loop");
                 cmd.add("-1");
                 cmd.add("-i");
-                cmd.add(audioFile.toAbsolutePath().toString());
+                cmd.add(musicFile.toAbsolutePath().toString());
+            }
+            if (voiceFile != null) {
+                cmd.add("-i");
+                cmd.add(voiceFile.toAbsolutePath().toString());
             }
 
             cmd.add("-vf");
@@ -436,7 +491,19 @@ public class OfflineExportService {
             cmd.add("23");
             cmd.add("-movflags");
             cmd.add("+faststart");
-            if (audioFile != null) {
+            if (musicFile != null && voiceFile != null) {
+                cmd.add("-filter_complex");
+                cmd.add("[1:a]volume=0.35[m];[2:a]adelay=2000|2000,volume=1.0[v];[m][v]amix=inputs=2:duration=first:dropout_transition=2[aout]");
+                cmd.add("-map");
+                cmd.add("0:v");
+                cmd.add("-map");
+                cmd.add("[aout]");
+                cmd.add("-c:a");
+                cmd.add("aac");
+                cmd.add("-b:a");
+                cmd.add("128k");
+                cmd.add("-shortest");
+            } else if (musicFile != null || voiceFile != null) {
                 cmd.add("-c:a");
                 cmd.add("aac");
                 cmd.add("-b:a");
@@ -473,12 +540,14 @@ public class OfflineExportService {
     // =========================================================================
     // RENDERING & PDF HELPERS
     // =========================================================================
-    private BufferedImage renderPdfCoverLetterPage(Greeting g, ThemePalette palette, List<String> stickers, int w, int h) {
+    private BufferedImage renderPdfCoverLetterPage(
+            Greeting g, ThemePalette palette, ThemeVisualConfig visual, List<BufferedImage> bgImages, List<String> stickers, int w, int h
+    ) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2d = img.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, w, h, palette);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, 0);
             paintFrame(g2d, w, h, palette);
 
             drawCenteredPill(g2d, palette.occasionName.toUpperCase(Locale.ROOT) + " KEEPSAKE", w, 130, palette);
@@ -546,12 +615,14 @@ public class OfflineExportService {
         return img;
     }
 
-    private BufferedImage renderPdfChaptersPage(Greeting g, ThemePalette palette, List<Map<String, String>> chapters, int w, int h) {
+    private BufferedImage renderPdfChaptersPage(
+            Greeting g, ThemePalette palette, ThemeVisualConfig visual, List<BufferedImage> bgImages, List<Map<String, String>> chapters, int w, int h
+    ) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2d = img.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, w, h, palette);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, 1);
             paintFrame(g2d, w, h, palette);
 
             drawCenteredPill(g2d, "MEMORY CHAPTERS", w, 130, palette);
@@ -597,13 +668,14 @@ public class OfflineExportService {
     }
 
     private BufferedImage renderPdfPhotoAlbumPage(
-            Greeting g, ThemePalette palette, List<PhotoEntry> pair, int startNum, int totalPhotos, int w, int h
+            Greeting g, ThemePalette palette, ThemeVisualConfig visual, List<BufferedImage> bgImages,
+            List<PhotoEntry> pair, int startNum, int totalPhotos, int w, int h
     ) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2d = img.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, w, h, palette);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, startNum);
             paintFrame(g2d, w, h, palette);
 
             drawCenteredPill(g2d, "CHERISHED MEMORIES (" + startNum + "–" + (startNum + pair.size() - 1) + " OF " + totalPhotos + ")", w, 125, palette);
@@ -614,7 +686,8 @@ public class OfflineExportService {
             int y = 210;
 
             for (PhotoEntry pe : pair) {
-                drawFramedImage(g2d, pe.image, frameX, y, frameW, frameH, palette.accentColor);
+                drawFramedImage(g2d, pe.image, frameX, y, frameW, frameH, palette.accentColor, pe.fitMode, pe.filterPreset);
+                drawStickerPill(g2d, pe.stickerTag, frameX + frameW - 14, y + 14, palette.accentColor);
                 if (!pe.caption.isBlank()) {
                     g2d.setFont(pickFont(Font.SERIF, Font.ITALIC, 28));
                     g2d.setColor(palette.primaryText);
@@ -628,12 +701,14 @@ public class OfflineExportService {
         return img;
     }
 
-    private BufferedImage renderVideoTitleSlide(Greeting g, ThemePalette palette, int w, int h) {
+    private BufferedImage renderVideoTitleSlide(
+            Greeting g, ThemePalette palette, ThemeVisualConfig visual, List<BufferedImage> bgImages, int slideIdx, int w, int h
+    ) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2d = img.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, w, h, palette);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, slideIdx);
             paintFrame(g2d, w, h, palette);
 
             drawCenteredPill(g2d, palette.occasionName.toUpperCase(Locale.ROOT), w, (int) (h * 0.28), palette);
@@ -650,12 +725,14 @@ public class OfflineExportService {
         return img;
     }
 
-    private BufferedImage renderVideoMessageSlide(Greeting g, ThemePalette palette, int w, int h) {
+    private BufferedImage renderVideoMessageSlide(
+            Greeting g, ThemePalette palette, ThemeVisualConfig visual, List<BufferedImage> bgImages, int slideIdx, int w, int h
+    ) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2d = img.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, w, h, palette);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, slideIdx);
             paintFrame(g2d, w, h, palette);
 
             int padX = w < 900 ? 64 : 110;
@@ -683,24 +760,73 @@ public class OfflineExportService {
         return img;
     }
 
-    private BufferedImage renderVideoPhotoSlide(PhotoEntry pe, ThemePalette palette, int w, int h) {
+    private BufferedImage renderVideoPhotoSlide(
+            PhotoEntry pe, String layout, int photoIdx, ThemePalette palette, ThemeVisualConfig visual,
+            List<BufferedImage> bgImages, int slideIdx, int w, int h
+    ) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2d = img.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, w, h, palette);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, slideIdx);
             paintFrame(g2d, w, h, palette);
 
-            int frameW = w - (w < 900 ? 100 : 220);
-            int frameH = h - (pe.caption.isBlank() ? 160 : 230);
-            int frameX = (w - frameW) / 2;
-            int frameY = 85;
-            drawFramedImage(g2d, pe.image, frameX, frameY, frameW, frameH, palette.accentColor);
-
-            if (!pe.caption.isBlank()) {
-                g2d.setFont(pickFont(Font.SERIF, Font.ITALIC, 28));
+            if ("timeline-zig".equals(layout) && w > h) {
+                boolean isLeft = photoIdx % 2 == 0;
+                int spineX = w / 2;
+                g2d.setColor(withAlpha(palette.accentColor, 180));
+                g2d.setStroke(new BasicStroke(3f));
+                g2d.drawLine(spineX, 90, spineX, h - 90);
+                int colW = w / 2 - 120;
+                int frameH = h - 190;
+                int px = isLeft ? 84 : spineX + 36;
+                int tx = isLeft ? spineX + 36 : 84;
+                drawFramedImage(g2d, pe.image, px, 95, colW, frameH, palette.accentColor, pe.fitMode, pe.filterPreset);
+                drawStickerPill(g2d, pe.stickerTag, px + colW - 14, 109, palette.accentColor);
+                int boxH = 220;
+                int boxY = (h - boxH) / 2;
+                g2d.setColor(palette.cardSurface);
+                g2d.fill(new RoundRectangle2D.Double(tx, boxY, colW, boxH, 22, 22));
+                g2d.setColor(withAlpha(palette.accentColor, 150));
+                g2d.draw(new RoundRectangle2D.Double(tx, boxY, colW, boxH, 22, 22));
+                g2d.setFont(pickFont(Font.SANS_SERIF, Font.BOLD, 16));
+                g2d.setColor(palette.accentColor);
+                drawCenteredSingleLineInBox(g2d, String.format("MEMORY #%02d", photoIdx + 1), tx, colW, boxY + 56);
+                g2d.setFont(pickFont(Font.SERIF, Font.BOLD, 24));
                 g2d.setColor(palette.primaryText);
-                drawWrappedCenteredText(g2d, pe.caption, w, frameW, frameY + frameH + 54, 34, 2);
+                drawWrappedCenteredTextInBox(g2d, nonNull(pe.caption, "Captured moment worth keeping forever"), tx + 24, colW - 48, boxY + 108, 32, 3);
+            } else if ("filmstrip-reel".equals(layout)) {
+                int stripY = (h - 460) / 2;
+                g2d.setColor(new Color(9, 9, 11, 240));
+                g2d.fillRect(0, stripY, w, 460);
+                g2d.setColor(new Color(82, 82, 91));
+                for (int hx = 16; hx < w; hx += 44) {
+                    g2d.fillRoundRect(hx, stripY + 12, 22, 16, 4, 4);
+                    g2d.fillRoundRect(hx, stripY + 432, 22, 16, 4, 4);
+                }
+                int frameW = w - 180;
+                int frameH = 370;
+                int frameX = (w - frameW) / 2;
+                int frameY = stripY + 45;
+                drawFramedImage(g2d, pe.image, frameX, frameY, frameW, frameH, palette.accentColor, pe.fitMode, pe.filterPreset);
+                drawStickerPill(g2d, pe.stickerTag, frameX + frameW - 14, frameY + 14, palette.accentColor);
+                if (!pe.caption.isBlank()) {
+                    g2d.setFont(pickFont(Font.SERIF, Font.ITALIC, 26));
+                    g2d.setColor(palette.primaryText);
+                    drawWrappedCenteredText(g2d, pe.caption, w, frameW, stripY + 506, 32, 2);
+                }
+            } else {
+                int frameW = w - (w < 900 ? 96 : 190);
+                int frameH = h - (pe.caption.isBlank() ? 150 : 220);
+                int frameX = (w - frameW) / 2;
+                int frameY = 78;
+                drawFramedImage(g2d, pe.image, frameX, frameY, frameW, frameH, palette.accentColor, pe.fitMode, pe.filterPreset);
+                drawStickerPill(g2d, pe.stickerTag, frameX + frameW - 14, frameY + 14, palette.accentColor);
+                if (!pe.caption.isBlank()) {
+                    g2d.setFont(pickFont(Font.SERIF, Font.ITALIC, 28));
+                    g2d.setColor(palette.primaryText);
+                    drawWrappedCenteredText(g2d, pe.caption, w, frameW, frameY + frameH + 52, 34, 2);
+                }
             }
         } finally {
             g2d.dispose();
@@ -708,12 +834,83 @@ public class OfflineExportService {
         return img;
     }
 
-    private BufferedImage renderVideoChaptersSlide(List<Map<String, String>> chapters, ThemePalette palette, int w, int h) {
+    private BufferedImage renderVideoMultiPhotoSlide(
+            List<PhotoEntry> batch, String layout, ThemePalette palette, ThemeVisualConfig visual,
+            List<BufferedImage> bgImages, int slideIdx, int w, int h
+    ) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2d = img.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, w, h, palette);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, slideIdx);
+            paintFrame(g2d, w, h, palette);
+
+            int padX = w < 900 ? 54 : 84;
+            int padY = w < 900 ? 92 : 76;
+            int availW = w - padX * 2;
+            int availH = h - padY * 2;
+            int n = batch.size();
+            int gap = 22;
+
+            if ("bento-collage".equals(layout)) {
+                int cols = w < h ? 2 : (n <= 2 ? n : n <= 4 ? 2 : 3);
+                int rows = (int) Math.ceil((double) n / cols);
+                int cw = (availW - gap * (cols - 1)) / cols;
+                int ch = (availH - gap * (rows - 1)) / rows;
+                for (int i = 0; i < n; i++) {
+                    PhotoEntry pe = batch.get(i);
+                    int r = i / cols;
+                    int c = i % cols;
+                    int fx = padX + c * (cw + gap);
+                    int fy = padY + r * (ch + gap);
+                    drawFramedImage(g2d, pe.image, fx, fy, cw, ch, palette.accentColor, pe.fitMode, pe.filterPreset);
+                    drawStickerPill(g2d, pe.stickerTag, fx + cw - 10, fy + 10, palette.accentColor);
+                }
+            } else {
+                // Polaroid scatter or arch gallery
+                boolean isPolaroid = "polaroid-scatter".equals(layout);
+                boolean stackVertical = w < h && n > 1;
+                int cw = stackVertical ? Math.min(availW, (int) (availH * 0.62)) : (availW - gap * (n - 1)) / n;
+                int ch = stackVertical ? (availH - gap * (n - 1)) / n : availH - 20;
+                for (int i = 0; i < n; i++) {
+                    PhotoEntry pe = batch.get(i);
+                    int fx = stackVertical ? (w - cw) / 2 : padX + i * (cw + gap);
+                    int fy = stackVertical ? padY + i * (ch + gap) : padY + (i % 2 == 1 ? 14 : 0);
+                    if (isPolaroid) {
+                        g2d.setColor(Color.WHITE);
+                        g2d.fill(new RoundRectangle2D.Double(fx, fy, cw, ch, 16, 16));
+                        drawFramedImage(g2d, pe.image, fx + 12, fy + 12, cw - 24, ch - 58, new Color(226, 232, 240), pe.fitMode, pe.filterPreset);
+                        drawStickerPill(g2d, pe.stickerTag, fx + cw - 20, fy + 20, palette.accentColor);
+                        g2d.setFont(pickFont(Font.SANS_SERIF, Font.BOLD, 16));
+                        g2d.setColor(new Color(30, 41, 59));
+                        drawCenteredSingleLineInBox(g2d, truncate(nonNull(pe.caption, "Memory"), 32), fx + 10, cw - 20, fy + ch - 18);
+                    } else {
+                        // Arch gallery
+                        drawArchFramedImage(g2d, pe.image, fx, fy, cw, ch, palette.accentColor, pe.fitMode, pe.filterPreset);
+                        drawStickerPill(g2d, pe.stickerTag, fx + cw - 16, fy + 36, palette.accentColor);
+                        if (!pe.caption.isBlank()) {
+                            g2d.setFont(pickFont(Font.SERIF, Font.ITALIC, 18));
+                            g2d.setColor(Color.WHITE);
+                            drawCenteredSingleLineInBox(g2d, truncate(pe.caption, 28), fx + 12, cw - 24, fy + ch - 18);
+                        }
+                    }
+                }
+            }
+        } finally {
+            g2d.dispose();
+        }
+        return img;
+    }
+
+    private BufferedImage renderVideoChaptersSlide(
+            List<Map<String, String>> chapters, ThemePalette palette, ThemeVisualConfig visual,
+            List<BufferedImage> bgImages, int slideIdx, int w, int h
+    ) {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g2d = img.createGraphics();
+        try {
+            configureQuality(g2d);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, slideIdx);
             paintFrame(g2d, w, h, palette);
 
             drawCenteredPill(g2d, "MEMORY CHAPTERS", w, 96, palette);
@@ -744,12 +941,14 @@ public class OfflineExportService {
         return img;
     }
 
-    private BufferedImage renderVideoSecretSlide(String secret, ThemePalette palette, int w, int h) {
+    private BufferedImage renderVideoSecretSlide(
+            String secret, ThemePalette palette, ThemeVisualConfig visual, List<BufferedImage> bgImages, int slideIdx, int w, int h
+    ) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2d = img.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, w, h, palette);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, slideIdx);
             paintFrame(g2d, w, h, palette);
 
             drawCenteredPill(g2d, "SECRET P.S. NOTE", w, (int) (h * 0.30), palette);
@@ -762,12 +961,14 @@ public class OfflineExportService {
         return img;
     }
 
-    private BufferedImage renderVideoClosingSlide(Greeting g, ThemePalette palette, int w, int h) {
+    private BufferedImage renderVideoClosingSlide(
+            Greeting g, ThemePalette palette, ThemeVisualConfig visual, List<BufferedImage> bgImages, int slideIdx, int w, int h
+    ) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2d = img.createGraphics();
         try {
             configureQuality(g2d);
-            paintBackdrop(g2d, w, h, palette);
+            paintGreetingBackdrop(g2d, w, h, palette, visual, bgImages, slideIdx);
             paintFrame(g2d, w, h, palette);
 
             g2d.setFont(pickFont(Font.SANS_SERIF, Font.BOLD, 24));
@@ -970,16 +1171,45 @@ public class OfflineExportService {
                 .orElse(null);
     }
 
-    private Path materializePreferredAudio(Greeting g, Path workDir) {
-        String voiceUrl = (g.getCustomVoiceUrl() != null && !g.getCustomVoiceUrl().isBlank())
-                ? g.getCustomVoiceUrl()
-                : g.getVoiceAudioUrl();
-        String musicUrl = greetingService.resolveEffectiveMusicAudioUrl(g);
-        String chosen = (musicUrl != null && !musicUrl.isBlank()) ? musicUrl : voiceUrl;
-        if (chosen == null || chosen.isBlank()) {
+    private List<BufferedImage> loadBgPhotoImages(ThemeVisualConfig visual) {
+        List<BufferedImage> imgs = new ArrayList<>();
+        if (!"photo".equalsIgnoreCase(visual.bgMode)) return imgs;
+        for (String url : visual.bgPhotoUrls) {
+            if (imgs.size() >= 10) break;
+            BufferedImage decoded = decodePhotoImage(url);
+            if (decoded != null) imgs.add(decoded);
+        }
+        return imgs;
+    }
+
+    private BufferedImage extractVideoPosterFrame(String url) {
+        if (!isFfmpegAvailable()) return null;
+        Optional<LoadedAsset> loadedOpt = storageService.loadAssetBytes(url, 25 * 1024 * 1024);
+        if (loadedOpt.isEmpty()) return null;
+        Path tempDir = null;
+        try {
+            tempDir = Files.createTempDirectory("wishora-vidframe-");
+            Path inFile = tempDir.resolve("clip.mp4");
+            Path outPng = tempDir.resolve("frame.png");
+            Files.write(inFile, loadedOpt.get().bytes());
+            Process p = new ProcessBuilder("ffmpeg", "-y", "-ss", "0.5", "-i", inFile.toString(),
+                    "-frames:v", "1", outPng.toString())
+                    .redirectErrorStream(true).start();
+            if (p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0 && Files.isRegularFile(outPng)) {
+                return ImageIO.read(outPng.toFile());
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (tempDir != null) deleteDirectoryQuietly(tempDir);
+        }
+        return null;
+    }
+
+    private Path materializeAudioFile(String audioUrl, String prefix, Path workDir) {
+        if (audioUrl == null || audioUrl.isBlank()) {
             return null;
         }
-        Optional<LoadedAsset> assetOpt = loadAudioAssetBytes(chosen);
+        Optional<LoadedAsset> assetOpt = loadAudioAssetBytes(audioUrl);
         if (assetOpt.isEmpty()) return null;
         LoadedAsset asset = assetOpt.get();
         String ext = switch (asset.contentType()) {
@@ -990,7 +1220,7 @@ public class OfflineExportService {
             default -> ".mp3";
         };
         try {
-            Path target = workDir.resolve("audio" + ext);
+            Path target = workDir.resolve(prefix + ext);
             Files.write(target, asset.bytes());
             return target;
         } catch (IOException ex) {
@@ -1046,31 +1276,312 @@ public class OfflineExportService {
         drawCenteredSingleLine(g2d, text, canvasWidth, y);
     }
 
+    private void paintGreetingBackdrop(
+            Graphics2D g2d, int w, int h, ThemePalette p, ThemeVisualConfig visual,
+            List<BufferedImage> bgImages, int slideIdx
+    ) {
+        paintBackdrop(g2d, w, h, p);
+
+        if ("photo".equalsIgnoreCase(visual.bgMode) && bgImages != null && !bgImages.isEmpty()) {
+            String bgFit = visual.fullPagePhotoFit;
+            if ("collage".equalsIgnoreCase(visual.bgPhotoStyle) && bgImages.size() > 1) {
+                int n = Math.min(10, bgImages.size());
+                int cols = n <= 4 ? 2 : n <= 6 ? 3 : n <= 8 ? 4 : 3;
+                int rows = (int) Math.ceil((double) n / cols);
+                int cw = w / cols;
+                int ch = h / rows;
+                for (int i = 0; i < n; i++) {
+                    int r = i / cols;
+                    int c = i % cols;
+                    drawImageWithFit(g2d, bgImages.get(i), c * cw, r * ch, cw, ch,
+                            ("cover".equals(bgFit) || "fill".equals(bgFit)) ? bgFit : "smart",
+                            50, 50, 1.0, visual.fullPagePhotoFilter);
+                }
+            } else {
+                BufferedImage bg = "slideshow".equalsIgnoreCase(visual.bgPhotoStyle)
+                        ? bgImages.get(Math.abs(slideIdx) % bgImages.size())
+                        : bgImages.get(0);
+                drawImageWithFit(g2d, bg, 0, 0, w, h, bgFit,
+                        visual.fullPagePhotoPosX, visual.fullPagePhotoPosY,
+                        visual.fullPagePhotoScale, visual.fullPagePhotoFilter);
+            }
+            int alpha = Math.max(25, Math.min(220, (int) Math.round(visual.fullPagePhotoOverlay * 255)));
+            g2d.setColor(new Color(8, 6, 14, alpha));
+            g2d.fillRect(0, 0, w, h);
+        }
+
+        paintAtmosphereOverlay(g2d, w, h, p, visual.scene3d, slideIdx);
+    }
+
+    private void paintAtmosphereOverlay(Graphics2D g2d, int w, int h, ThemePalette p, String scene3d, int seed) {
+        String s = scene3d == null ? "aurora" : scene3d.toLowerCase(Locale.ROOT);
+        Random rng = new Random(1337L + seed * 97L + s.hashCode());
+        if (s.contains("aurora")) {
+            for (int b = 0; b < 3; b++) {
+                int yBase = (int) (h * (0.22 + b * 0.22));
+                Color c = b == 0 ? p.accentColor : b == 1 ? p.secondaryColor : new Color(129, 140, 248);
+                g2d.setPaint(new GradientPaint(0, yBase - 90, withAlpha(c, 0), 0, yBase, withAlpha(c, p.lightBg ? 26 : 58)));
+                Path2D path = new Path2D.Double();
+                path.moveTo(0, h);
+                for (int x = 0; x <= w; x += 40) {
+                    path.lineTo(x, yBase + Math.sin(x * 0.006 + b + seed * 0.7) * 44);
+                }
+                path.lineTo(w, h);
+                path.closePath();
+                g2d.fill(path);
+            }
+        }
+        if (s.contains("snow") || s.contains("blizzard") || s.contains("christmas") || s.contains("santa")) {
+            int count = s.contains("blizzard") ? 130 : 65;
+            for (int i = 0; i < count; i++) {
+                int x = rng.nextInt(w);
+                int y = rng.nextInt(h);
+                int r = 2 + rng.nextInt(s.contains("blizzard") ? 7 : 5);
+                g2d.setColor(new Color(255, 255, 255, 90 + rng.nextInt(140)));
+                g2d.fillOval(x, y, r, r);
+            }
+        } else if (s.contains("holi")) {
+            Color[] holiCols = {new Color(236, 72, 153), new Color(250, 204, 21), new Color(6, 182, 212), new Color(168, 85, 247), new Color(34, 197, 94)};
+            for (int i = 0; i < 8; i++) {
+                int r = 120 + rng.nextInt(180);
+                Color c = holiCols[i % holiCols.length];
+                g2d.setColor(withAlpha(c, 42));
+                g2d.fillOval(rng.nextInt(w) - r / 2, rng.nextInt(h) - r / 2, r, r);
+            }
+        } else if (s.contains("flame")) {
+            g2d.setPaint(new GradientPaint(0, h, new Color(249, 115, 22, 115), 0, (int) (h * 0.55), new Color(249, 115, 22, 0)));
+            g2d.fillRect(0, (int) (h * 0.45), w, (int) (h * 0.55));
+            for (int i = 0; i < 42; i++) {
+                int r = 3 + rng.nextInt(5);
+                g2d.setColor(i % 2 == 0 ? new Color(253, 224, 71, 160) : new Color(251, 146, 60, 140));
+                g2d.fillOval(rng.nextInt(w), (int) (h * 0.35) + rng.nextInt((int) (h * 0.65)), r, r);
+            }
+        } else if (s.contains("water") || s.contains("bubble")) {
+            for (int l = 0; l < 3; l++) {
+                Path2D wave = new Path2D.Double();
+                wave.moveTo(0, h);
+                int by = (int) (h * (0.68 + l * 0.09));
+                for (int x = 0; x <= w; x += 28) {
+                    wave.lineTo(x, by + Math.sin(x * 0.008 + l + seed) * 18);
+                }
+                wave.lineTo(w, h);
+                wave.closePath();
+                g2d.setColor(new Color(34, 211, 238, 34 + l * 14));
+                g2d.fill(wave);
+            }
+        } else if (s.contains("rain") || s.contains("storm")) {
+            g2d.setColor(new Color(186, 230, 253, 95));
+            g2d.setStroke(new BasicStroke(1.4f));
+            for (int i = 0; i < 95; i++) {
+                int x = rng.nextInt(w);
+                int y = rng.nextInt(h);
+                g2d.drawLine(x, y, x - 6, y + 26);
+            }
+        } else if (s.contains("bokeh") || s.contains("lantern") || s.contains("lotus")) {
+            for (int i = 0; i < 20; i++) {
+                int r = 26 + rng.nextInt(70);
+                Color c = i % 2 == 0 ? p.accentColor : p.secondaryColor;
+                g2d.setColor(withAlpha(c, 34 + rng.nextInt(32)));
+                g2d.fillOval(rng.nextInt(w) - r / 2, rng.nextInt(h) - r / 2, r, r);
+            }
+        } else if (s.contains("firework") || s.contains("confetti") || s.contains("spark") || s.contains("galaxy") || s.contains("meteor") || s.contains("constellation") || s.contains("sunbeam")) {
+            for (int i = 0; i < 58; i++) {
+                int r = 2 + rng.nextInt(5);
+                Color c = i % 3 == 0 ? Color.WHITE : (i % 2 == 0 ? p.accentColor : p.secondaryColor);
+                g2d.setColor(withAlpha(c, 100 + rng.nextInt(120)));
+                g2d.fillOval(rng.nextInt(w), rng.nextInt(h), r, r);
+            }
+        } else {
+            for (int i = 0; i < 36; i++) {
+                int r = 2 + rng.nextInt(5);
+                Color c = i % 2 == 0 ? p.accentColor : Color.WHITE;
+                g2d.setColor(withAlpha(c, 65 + rng.nextInt(95)));
+                g2d.fillOval(rng.nextInt(w), rng.nextInt(h), r, r);
+            }
+        }
+    }
+
+    private BufferedImage applyPhotoFilter(BufferedImage src, String filterPreset) {
+        if (filterPreset == null || "none".equals(filterPreset) || filterPreset.isBlank()) {
+            return src;
+        }
+        try {
+            if ("bw-noir".equals(filterPreset)) {
+                BufferedImage gray = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_RGB);
+                ColorConvertOp op = new ColorConvertOp(ColorSpace.getInstance(ColorSpace.CS_GRAY), null);
+                op.filter(src, gray);
+                return gray;
+            }
+            if ("golden-hour".equals(filterPreset)) {
+                BufferedImage copy = toRgbImage(src);
+                RescaleOp op = new RescaleOp(new float[]{1.12f, 1.04f, 0.86f}, new float[]{8, 2, -6}, null);
+                return op.filter(copy, null);
+            }
+            if ("vintage-film".equals(filterPreset)) {
+                BufferedImage copy = toRgbImage(src);
+                RescaleOp op = new RescaleOp(new float[]{1.04f, 0.96f, 0.82f}, new float[]{10, 6, 0}, null);
+                return op.filter(copy, null);
+            }
+            if ("dreamy-soft".equals(filterPreset)) {
+                BufferedImage copy = toRgbImage(src);
+                RescaleOp op = new RescaleOp(new float[]{1.08f, 1.06f, 1.08f}, new float[]{8, 6, 8}, null);
+                return op.filter(copy, null);
+            }
+        } catch (Exception ignored) {
+        }
+        return src;
+    }
+
+    private BufferedImage createBlurredCopy(BufferedImage src) {
+        int tw = Math.max(20, Math.min(84, src.getWidth() / 10));
+        int th = Math.max(20, Math.min(84, src.getHeight() / 10));
+        BufferedImage small = new BufferedImage(tw, th, BufferedImage.TYPE_INT_RGB);
+        Graphics2D sg = small.createGraphics();
+        sg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        sg.drawImage(src, 0, 0, tw, th, null);
+        sg.dispose();
+        float weight = 1f / 9f;
+        float[] matrix = {weight, weight, weight, weight, weight, weight, weight, weight, weight};
+        ConvolveOp blurOp = new ConvolveOp(new Kernel(3, 3, matrix), ConvolveOp.EDGE_NO_OP, null);
+        BufferedImage cur = small;
+        for (int pass = 0; pass < 3; pass++) {
+            cur = blurOp.filter(cur, null);
+        }
+        return cur;
+    }
+
+    private void drawImageWithFit(
+            Graphics2D g2d, BufferedImage rawPhoto, int x, int y, int w, int h,
+            String fitMode, double posX, double posY, double scale, String filterPreset
+    ) {
+        if (rawPhoto == null || w <= 0 || h <= 0) return;
+        BufferedImage photo = applyPhotoFilter(rawPhoto, filterPreset);
+        double imgRatio = (double) photo.getWidth() / photo.getHeight();
+        double boxRatio = (double) w / h;
+        double safeScale = Math.max(1.0, Math.min(2.5, scale));
+
+        if ("fill".equalsIgnoreCase(fitMode)) {
+            g2d.drawImage(photo, x, y, w, h, null);
+            return;
+        }
+        if ("cover".equalsIgnoreCase(fitMode)) {
+            int dw, dh;
+            if (imgRatio > boxRatio) {
+                dh = (int) Math.round(h * safeScale);
+                dw = (int) Math.round(dh * imgRatio);
+            } else {
+                dw = (int) Math.round(w * safeScale);
+                dh = (int) Math.round(dw / imgRatio);
+            }
+            int dx = x - (int) Math.round((dw - w) * (posX / 100.0));
+            int dy = y - (int) Math.round((dh - h) * (posY / 100.0));
+            g2d.drawImage(photo, dx, dy, dw, dh, null);
+            return;
+        }
+
+        // 'smart' or 'contain': soft blurred cover backdrop + FULL uncropped image centered
+        g2d.setColor(new Color(12, 10, 18));
+        g2d.fillRect(x, y, w, h);
+        BufferedImage blurred = createBlurredCopy(photo);
+        int bw, bh;
+        if (imgRatio > boxRatio) {
+            bh = (int) Math.round(h * 1.12);
+            bw = (int) Math.round(bh * imgRatio);
+        } else {
+            bw = (int) Math.round(w * 1.12);
+            bh = (int) Math.round(bw / imgRatio);
+        }
+        Composite oldComp = g2d.getComposite();
+        g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.72f));
+        g2d.drawImage(blurred, x - (bw - w) / 2, y - (bh - h) / 2, bw, bh, null);
+        g2d.setComposite(oldComp);
+        g2d.setColor(new Color(0, 0, 0, 42));
+        g2d.fillRect(x, y, w, h);
+
+        int dw, dh;
+        if (imgRatio > boxRatio) {
+            dw = w;
+            dh = (int) Math.round(w / imgRatio);
+        } else {
+            dh = h;
+            dw = (int) Math.round(h * imgRatio);
+        }
+        int dx = x + (w - dw) / 2;
+        int dy = y + (h - dh) / 2;
+        g2d.drawImage(photo, dx, dy, dw, dh, null);
+    }
+
     private void drawFramedImage(Graphics2D g2d, BufferedImage photo, int x, int y, int w, int h, Color accent) {
+        drawFramedImage(g2d, photo, x, y, w, h, accent, "contain", "none");
+    }
+
+    private void drawFramedImage(
+            Graphics2D g2d, BufferedImage photo, int x, int y, int w, int h, Color accent,
+            String fitMode, String filterPreset
+    ) {
         Shape oldClip = g2d.getClip();
         RoundRectangle2D rr = new RoundRectangle2D.Double(x, y, w, h, 28, 28);
         g2d.setClip(rr);
-
-        double imgRatio = (double) photo.getWidth() / photo.getHeight();
-        double boxRatio = (double) w / h;
-        int drawW, drawH, drawX, drawY;
-        if (imgRatio > boxRatio) {
-            drawH = h;
-            drawW = (int) Math.round(h * imgRatio);
-            drawX = x - (drawW - w) / 2;
-            drawY = y;
-        } else {
-            drawW = w;
-            drawH = (int) Math.round(w / imgRatio);
-            drawX = x;
-            drawY = y - (drawH - h) / 2;
-        }
-        g2d.drawImage(photo, drawX, drawY, drawW, drawH, null);
+        drawImageWithFit(g2d, photo, x, y, w, h, fitMode, 50, 50, 1.0, filterPreset);
         g2d.setClip(oldClip);
 
         g2d.setColor(withAlpha(accent, 195));
         g2d.setStroke(new BasicStroke(3.5f));
         g2d.draw(rr);
+    }
+
+    private void drawArchFramedImage(
+            Graphics2D g2d, BufferedImage photo, int x, int y, int w, int h, Color accent,
+            String fitMode, String filterPreset
+    ) {
+        int rt = Math.min(w / 2, (int) (h * 0.45));
+        Path2D arch = new Path2D.Double();
+        arch.moveTo(x, y + h - 18);
+        arch.lineTo(x, y + rt);
+        arch.append(new Arc2D.Double(x, y, w, rt * 2, 180, -180, Arc2D.OPEN), true);
+        arch.lineTo(x + w, y + h - 18);
+        arch.quadTo(x + w, y + h, x + w - 18, y + h);
+        arch.lineTo(x + 18, y + h);
+        arch.quadTo(x, y + h, x, y + h - 18);
+        arch.closePath();
+
+        Shape oldClip = g2d.getClip();
+        g2d.setClip(arch);
+        drawImageWithFit(g2d, photo, x, y, w, h, fitMode, 50, 50, 1.0, filterPreset);
+        g2d.setClip(oldClip);
+
+        g2d.setColor(withAlpha(accent, 210));
+        g2d.setStroke(new BasicStroke(3.5f));
+        g2d.draw(arch);
+    }
+
+    private void drawStickerPill(Graphics2D g2d, String stickerTag, int rightX, int topY, Color accent) {
+        if (stickerTag == null || stickerTag.isBlank()) return;
+        String label = truncate(stickerTag.toUpperCase(Locale.ROOT), 22);
+        g2d.setFont(pickFont(Font.SANS_SERIF, Font.BOLD, 13));
+        FontMetrics fm = g2d.getFontMetrics();
+        int pw = fm.stringWidth(label) + 22;
+        int ph = 24;
+        g2d.setColor(accent);
+        g2d.fill(new RoundRectangle2D.Double(rightX - pw, topY, pw, ph, 12, 12));
+        g2d.setColor(new Color(15, 23, 42));
+        g2d.drawString(label, rightX - pw + 11, topY + 17);
+    }
+
+    private void drawCenteredSingleLineInBox(Graphics2D g2d, String text, int boxX, int boxW, int y) {
+        FontMetrics fm = g2d.getFontMetrics();
+        int x = boxX + Math.max(0, (boxW - fm.stringWidth(text)) / 2);
+        g2d.drawString(text, x, y);
+    }
+
+    private int drawWrappedCenteredTextInBox(Graphics2D g2d, String text, int boxX, int boxW, int startY, int lineHeight, int maxLines) {
+        List<String> lines = wrapText(text, g2d.getFontMetrics(), boxW, maxLines);
+        int y = startY;
+        for (String line : lines) {
+            drawCenteredSingleLineInBox(g2d, line, boxX, boxW, y);
+            y += lineHeight;
+        }
+        return y;
     }
 
     private int drawWrappedCenteredText(Graphics2D g2d, String text, int canvasWidth, int maxLineWidth, int startY, int lineHeight, int maxLines) {
@@ -1373,7 +1884,47 @@ public class OfflineExportService {
                       cursor: pointer; transition: transform .2s ease;
                     }
                     .photo-card:hover { transform: translateY(-3px); }
-                    .photo-card img { width: 100%%; height: 220px; object-fit: cover; border-radius: 8px; display: block; }
+                    .photo-stage {
+                      position: relative; width: 100%%; aspect-ratio: 4/3; overflow: hidden; border-radius: 8px;
+                      background: #0b0912;
+                    }
+                    .photo-stage .bg-blur {
+                      position: absolute; inset: 0; width: 100%%; height: 100%%;
+                      object-fit: cover; transform: scale(1.12); filter: blur(22px); opacity: 0.75;
+                      pointer-events: none;
+                    }
+                    .photo-stage .blur-scrim {
+                      position: absolute; inset: 0; background: rgba(0,0,0,0.18); pointer-events: none;
+                    }
+                    .photo-card img.main-photo {
+                      position: relative; z-index: 1; width: 100%%; height: 100%%;
+                      object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;
+                    }
+                    .photo-card img.cover-photo {
+                      position: relative; z-index: 1; width: 100%%; height: 100%%;
+                      object-fit: cover; border-radius: 8px; display: block;
+                    }
+                    .gallery.layout-bento { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+                    .gallery.layout-bento .photo-stage { aspect-ratio: auto; height: 240px; }
+                    .gallery.layout-arch .photo-card { background: rgba(0,0,0,0.35); border: 2px solid var(--accent); border-radius: 999px 999px 18px 18px; padding: 8px; color: #fff; }
+                    .gallery.layout-arch .photo-stage { aspect-ratio: 3/4; border-radius: 999px 999px 12px 12px; }
+                    .gallery.layout-stage { grid-template-columns: 1fr; }
+                    .gallery.layout-stage .photo-card { background: rgba(0,0,0,0.35); color: #fff; padding: 10px; border-radius: 22px; }
+                    .gallery.layout-stage .photo-stage { aspect-ratio: auto; height: 70vh; min-height: 300px; }
+                    .gallery.layout-film { display: flex; overflow-x: auto; gap: 14px; background: #09090b; padding: 16px; border-top: 6px dashed #52525b; border-bottom: 6px dashed #52525b; border-radius: 14px; }
+                    .gallery.layout-film .photo-card { flex: 0 0 auto; width: 280px; max-width: 80vw; background: #000; color: #fff; border: 2px solid #3f3f46; }
+                    .gallery.layout-film .photo-stage { aspect-ratio: auto; height: 220px; }
+                    .photo-bg-layer {
+                      position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #08060e;
+                    }
+                    .photo-bg-layer img.bg-blur {
+                      position: absolute; inset: 0; width: 100%%; height: 100%%;
+                      object-fit: cover; transform: scale(1.12); filter: blur(26px); opacity: 0.75;
+                    }
+                    .photo-bg-layer img.bg-main {
+                      position: relative; z-index: 1; width: 100%%; height: 100%%;
+                    }
+                    .photo-bg-scrim { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
                     .photo-cap { margin-top: 8px; font-size: 12px; text-align: center; font-style: italic; }
                     .secret-box {
                       border: 1.5px dashed var(--accent); border-radius: 18px; padding: 16px;
@@ -1391,6 +1942,8 @@ public class OfflineExportService {
                   </style>
                 </head>
                 <body>
+                  <div id="photo-bg-root" class="photo-bg-layer hidden"></div>
+                  <div id="photo-bg-scrim" class="photo-bg-scrim hidden"></div>
                   <canvas id="fx-canvas"></canvas>
                   <div class="wrap">
                     <div class="topbar">
@@ -1479,7 +2032,7 @@ public class OfflineExportService {
                       };
 
                       var pill = document.getElementById('occasion-pill');
-                      pill.textContent = (data.occasionName || 'Celebration') + ' • ' + (data.themeName || 'Offline Keepsake');
+                      pill.textContent = data.occasionName || 'Celebration';
 
                       var revMeta = REVEAL_ICONS[data.surpriseRevealType] || REVEAL_ICONS.GIFT_BOX;
                       document.getElementById('reveal-icon').textContent = revMeta[0];
@@ -1563,16 +2116,77 @@ public class OfflineExportService {
                         ew.appendChild(ed);
                       }
 
+                      if (data.bgMode === 'photo' && data.bgPhotoUrls && data.bgPhotoUrls.length > 0) {
+                        var bgRoot = document.getElementById('photo-bg-root');
+                        var bgScrim = document.getElementById('photo-bg-scrim');
+                        bgRoot.classList.remove('hidden');
+                        bgScrim.classList.remove('hidden');
+                        bgScrim.style.background = 'rgba(8,6,14,' + (data.fullPagePhotoOverlay != null ? data.fullPagePhotoOverlay : 0.45) + ')';
+                        var bgFit = data.fullPagePhotoFit || 'smart';
+                        var useSmartBg = bgFit === 'smart' || bgFit === 'contain';
+                        var filterMap = {
+                          'golden-hour': 'sepia(0.28) saturate(1.35) brightness(1.04)',
+                          'vintage-film': 'sepia(0.45) contrast(1.08) brightness(0.95)',
+                          'bw-noir': 'grayscale(1) contrast(1.18)',
+                          'dreamy-soft': 'brightness(1.08) saturate(1.15) contrast(0.94)'
+                        };
+                        var bgFilter = filterMap[data.fullPagePhotoFilter] || 'none';
+                        if (useSmartBg) {
+                          var blurImg = document.createElement('img');
+                          blurImg.src = data.bgPhotoUrls[0];
+                          blurImg.className = 'bg-blur';
+                          blurImg.style.filter = 'blur(26px) ' + (bgFilter !== 'none' ? bgFilter : '');
+                          bgRoot.appendChild(blurImg);
+                        }
+                        var mainBgImg = document.createElement('img');
+                        mainBgImg.src = data.bgPhotoUrls[0];
+                        mainBgImg.className = 'bg-main';
+                        mainBgImg.style.objectFit = useSmartBg ? 'contain' : (bgFit === 'fill' ? 'fill' : 'cover');
+                        mainBgImg.style.objectPosition = (data.fullPagePhotoPosX != null ? data.fullPagePhotoPosX : 50) + '%% ' + (data.fullPagePhotoPosY != null ? data.fullPagePhotoPosY : 50) + '%%';
+                        mainBgImg.style.transform = 'scale(' + (data.fullPagePhotoScale || 1) + ')';
+                        if (bgFilter !== 'none') mainBgImg.style.filter = bgFilter;
+                        bgRoot.appendChild(mainBgImg);
+                      }
+
                       if (data.photos && data.photos.length > 0) {
                         document.getElementById('photos-wrap').classList.remove('hidden');
                         var pg = document.getElementById('photos-grid');
+                        var pLayout = data.photoLayout || 'polaroid-scatter';
+                        if (pLayout === 'bento-collage') pg.classList.add('layout-bento');
+                        else if (pLayout === 'arch-gallery') pg.classList.add('layout-arch');
+                        else if (pLayout === 'full-page-stage' || pLayout === 'carousel-classic') pg.classList.add('layout-stage');
+                        else if (pLayout === 'filmstrip-reel') pg.classList.add('layout-film');
+                        var pFilters = {
+                          'golden-hour': 'sepia(0.28) saturate(1.35) brightness(1.04)',
+                          'vintage-film': 'sepia(0.45) contrast(1.08) brightness(0.95)',
+                          'bw-noir': 'grayscale(1) contrast(1.18)',
+                          'dreamy-soft': 'brightness(1.08) saturate(1.15) contrast(0.94)'
+                        };
                         data.photos.forEach(function (ph) {
                           var card = document.createElement('div');
                           card.className = 'photo-card';
+                          var stage = document.createElement('div');
+                          stage.className = 'photo-stage';
+                          var isCover = (ph.fitMode || data.photoFit) === 'cover';
+                          var fCss = pFilters[ph.filterPreset] || 'none';
+                          if (!isCover) {
+                            var bi = document.createElement('img');
+                            bi.src = ph.url;
+                            bi.className = 'bg-blur';
+                            bi.alt = '';
+                            if (fCss !== 'none') bi.style.filter = 'blur(22px) ' + fCss;
+                            stage.appendChild(bi);
+                            var scrim = document.createElement('div');
+                            scrim.className = 'blur-scrim';
+                            stage.appendChild(scrim);
+                          }
                           var im = document.createElement('img');
                           im.src = ph.url;
                           im.alt = ph.caption || 'Memory';
-                          card.appendChild(im);
+                          im.className = isCover ? 'cover-photo' : 'main-photo';
+                          if (fCss !== 'none') im.style.filter = fCss;
+                          stage.appendChild(im);
+                          card.appendChild(stage);
                           if (ph.caption) {
                             var cap = document.createElement('div');
                             cap.className = 'photo-cap';
@@ -1888,7 +2502,95 @@ public class OfflineExportService {
     }
 
     private record SlideSpec(Path path, double durationSec) {}
-    private record PhotoEntry(BufferedImage image, String caption) {}
+    private record PhotoEntry(
+            BufferedImage image, String caption, String filterPreset,
+            String frameStyle, String stickerTag, String fitMode
+    ) {}
+    private record ThemeVisualConfig(
+            String scene3d,
+            String motif,
+            String pattern,
+            String cardStyle,
+            String photoLayout,
+            String photoFit,
+            Map<String, String> photoFitMap,
+            String bgMode,
+            String bgPhotoStyle,
+            List<String> bgPhotoUrls,
+            String fullPagePhotoFit,
+            double fullPagePhotoPosX,
+            double fullPagePhotoPosY,
+            double fullPagePhotoScale,
+            double fullPagePhotoOverlay,
+            String fullPagePhotoFilter
+    ) {
+        String resolveFitMode(String mediaUrl) {
+            if (mediaUrl != null && photoFitMap != null && photoFitMap.containsKey(mediaUrl)) {
+                String specific = photoFitMap.get(mediaUrl);
+                if ("cover".equalsIgnoreCase(specific) || "contain".equalsIgnoreCase(specific)) {
+                    return specific.toLowerCase(Locale.ROOT);
+                }
+            }
+            return "cover".equalsIgnoreCase(photoFit) ? "cover" : "contain";
+        }
+    }
+
+    private ThemeVisualConfig parseVisualConfig(String effCfgJson) {
+        String scene3d = "aurora";
+        String motif = "";
+        String pattern = "bokeh";
+        String cardStyle = "glass";
+        String photoLayout = "polaroid-scatter";
+        String photoFit = "contain";
+        Map<String, String> photoFitMap = new LinkedHashMap<>();
+        String bgMode = "default";
+        String bgPhotoStyle = "single";
+        List<String> bgPhotoUrls = new ArrayList<>();
+        String fullPagePhotoFit = "smart";
+        double posX = 50, posY = 50, scale = 1.0, overlay = 0.45;
+        String filter = "none";
+        try {
+            if (effCfgJson != null && !effCfgJson.isBlank()) {
+                JsonNode n = objectMapper.readTree(effCfgJson);
+                if (n.hasNonNull("scene3d")) scene3d = n.get("scene3d").asText("aurora");
+                if (n.hasNonNull("motif")) motif = n.get("motif").asText("");
+                if (n.hasNonNull("pattern")) pattern = n.get("pattern").asText("bokeh");
+                if (n.hasNonNull("cardStyle")) cardStyle = n.get("cardStyle").asText("glass");
+                if (n.hasNonNull("photoLayout")) photoLayout = n.get("photoLayout").asText("polaroid-scatter");
+                if (n.hasNonNull("photoFit")) photoFit = n.get("photoFit").asText("contain");
+                if (n.hasNonNull("photoFitMap") && n.get("photoFitMap").isObject()) {
+                    n.get("photoFitMap").fields().forEachRemaining(e -> {
+                        if (e.getValue() != null && e.getValue().isTextual()) {
+                            photoFitMap.put(e.getKey(), e.getValue().asText());
+                        }
+                    });
+                }
+                if (n.hasNonNull("bgPhotoStyle")) bgPhotoStyle = n.get("bgPhotoStyle").asText("single");
+                if (n.hasNonNull("bgPhotoUrls") && n.get("bgPhotoUrls").isArray()) {
+                    for (JsonNode u : n.get("bgPhotoUrls")) {
+                        if (u.isTextual() && !u.asText().isBlank()) bgPhotoUrls.add(u.asText());
+                    }
+                }
+                if (bgPhotoUrls.isEmpty() && n.hasNonNull("fullPagePhotoUrl") && !n.get("fullPagePhotoUrl").asText().isBlank()) {
+                    bgPhotoUrls.add(n.get("fullPagePhotoUrl").asText());
+                }
+                if (n.hasNonNull("bgMode")) {
+                    bgMode = n.get("bgMode").asText("default");
+                } else if (!bgPhotoUrls.isEmpty()) {
+                    bgMode = "photo";
+                }
+                if (n.hasNonNull("fullPagePhotoFit")) fullPagePhotoFit = n.get("fullPagePhotoFit").asText("smart");
+                if (n.hasNonNull("fullPagePhotoPosX")) posX = Math.max(0, Math.min(100, n.get("fullPagePhotoPosX").asDouble(50)));
+                if (n.hasNonNull("fullPagePhotoPosY")) posY = Math.max(0, Math.min(100, n.get("fullPagePhotoPosY").asDouble(50)));
+                if (n.hasNonNull("fullPagePhotoScale")) scale = Math.max(1.0, Math.min(2.5, n.get("fullPagePhotoScale").asDouble(1.0)));
+                if (n.hasNonNull("fullPagePhotoOverlay")) overlay = Math.max(0.05, Math.min(0.85, n.get("fullPagePhotoOverlay").asDouble(0.45)));
+                if (n.hasNonNull("fullPagePhotoFilter")) filter = n.get("fullPagePhotoFilter").asText("none");
+            }
+        } catch (Exception ignored) {
+        }
+        return new ThemeVisualConfig(scene3d, motif, pattern, cardStyle, photoLayout, photoFit, photoFitMap,
+                bgMode, bgPhotoStyle, bgPhotoUrls, fullPagePhotoFit, posX, posY, scale, overlay, filter);
+    }
     private record ThemePalette(
             String bgHex,
             String bgGradient,

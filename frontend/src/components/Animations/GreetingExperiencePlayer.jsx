@@ -26,6 +26,7 @@ import {
   safeParseJsonArray,
   safeParseJsonObject,
   PHOTO_FILTERS,
+  resolvePhotoFitMode,
 } from '../../utils/themeUtils';
 import { playPopSound, playSparkleChime } from '../../utils/soundEffects';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
@@ -71,7 +72,6 @@ export default function GreetingExperiencePlayer({
   showSafeZoneGuide = false,
   unlockedPassword = '',
   viewerName = '',
-  onChangeViewerName = null,
 }) {
   const cfg = parseThemeConfig(greeting.themeConfigJson);
   const safePalette = getSafeTextPalette(cfg);
@@ -481,10 +481,26 @@ export default function GreetingExperiencePlayer({
       {/* Layer 0: Far Parallax Backdrop Pattern, Photo/Video/Collage Background & Smart Safe-Zone Scrim */}
       <motion.div
         style={{ x: layerBgX, y: layerBgY }}
-        className="pointer-events-none absolute -inset-4 will-change-transform"
+        className={`pointer-events-none absolute will-change-transform ${
+          (cfg.bgMode === 'photo' && (cfg.fullPagePhotoFit === 'contain' || cfg.fullPagePhotoFit === 'smart')) ||
+          (cfg.bgMode === 'video' && (cfg.fullPageVideoFit === 'contain' || cfg.fullPageVideoFit === 'smart'))
+            ? 'inset-0'
+            : '-inset-4'
+        }`}
       >
         {cfg.bgMode === 'video' && cfg.fullPageVideoUrl ? (
-          <div className="absolute inset-0 overflow-hidden">
+          <div className="absolute inset-0 overflow-hidden bg-black">
+            {(cfg.fullPageVideoFit === 'smart' || cfg.fullPageVideoFit === 'contain') && (
+              <video
+                src={resolveMediaUrl(cfg.fullPageVideoUrl)}
+                autoPlay
+                loop
+                playsInline
+                muted
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+              />
+            )}
             <video
               ref={bgVideoRef}
               src={resolveMediaUrl(cfg.fullPageVideoUrl)}
@@ -492,8 +508,8 @@ export default function GreetingExperiencePlayer({
               loop
               playsInline
               muted={cfg.fullPageVideoMuted !== false || !revealed}
-              className={`h-full w-full ${
-                cfg.fullPageVideoFit === 'contain'
+              className={`relative z-[1] h-full w-full ${
+                cfg.fullPageVideoFit === 'contain' || cfg.fullPageVideoFit === 'smart'
                   ? 'object-contain'
                   : cfg.fullPageVideoFit === 'fill'
                   ? 'object-fill'
@@ -506,7 +522,7 @@ export default function GreetingExperiencePlayer({
               }}
             />
             <div
-              className="absolute inset-0"
+              className="absolute inset-0 z-[2]"
               style={{ background: `rgba(8, 6, 14, ${cfg.fullPageVideoOverlay ?? 0.45})` }}
             />
           </div>
@@ -515,73 +531,120 @@ export default function GreetingExperiencePlayer({
             (() => {
               const collageMeta = getCollageGridMeta(resolvedBgPhotos.length);
               const filterCss = PHOTO_FILTERS.find((f) => f.id === cfg.fullPagePhotoFilter)?.css || 'none';
+              const useContainBg = cfg.fullPagePhotoFit !== 'cover' && cfg.fullPagePhotoFit !== 'fill';
               return (
-                <div className="absolute inset-0 overflow-hidden">
+                <div className="absolute inset-0 overflow-hidden bg-black">
                   <div className={`grid h-full w-full gap-0.5 auto-rows-fr ${collageMeta.gridClass}`}>
-                    {resolvedBgPhotos.slice(0, 10).map((url, idx) => (
-                      <div key={idx} className={`relative overflow-hidden ${collageMeta.spanAt(idx)}`}>
-                        <img
-                          src={resolveMediaUrl(url)}
-                          alt={`Collage background ${idx + 1}`}
-                          className="h-full w-full object-cover"
-                          style={{ filter: filterCss }}
-                        />
-                      </div>
-                    ))}
+                    {resolvedBgPhotos.slice(0, 10).map((url, idx) => {
+                      const src = resolveMediaUrl(url);
+                      return (
+                        <div key={idx} className={`relative overflow-hidden ${collageMeta.spanAt(idx)}`}>
+                          {useContainBg && (
+                            <img
+                              src={src}
+                              alt=""
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                              style={{ filter: filterCss }}
+                            />
+                          )}
+                          <img
+                            src={src}
+                            alt={`Collage background ${idx + 1}`}
+                            className={`relative z-[1] h-full w-full ${useContainBg ? 'object-contain' : 'object-cover'}`}
+                            style={{ filter: filterCss }}
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
                   <div
-                    className="absolute inset-0"
+                    className="absolute inset-0 z-[2]"
                     style={{ background: `rgba(8, 6, 14, ${cfg.fullPagePhotoOverlay ?? 0.45})` }}
                   />
                 </div>
               );
             })()
           ) : cfg.bgPhotoStyle === 'slideshow' && resolvedBgPhotos.length > 1 ? (
-            <div className="absolute inset-0 overflow-hidden">
-              <AnimatePresence mode="sync">
-                <motion.img
-                  key={resolvedBgPhotos[bgSlideIdx % resolvedBgPhotos.length]}
-                  src={resolveMediaUrl(resolvedBgPhotos[bgSlideIdx % resolvedBgPhotos.length])}
-                  alt="Slideshow memory background"
-                  initial={{ opacity: 0, scale: 1.05 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 1.1, ease: 'easeInOut' }}
-                  className="absolute inset-0 h-full w-full object-cover"
-                  style={{
-                    filter: PHOTO_FILTERS.find((f) => f.id === cfg.fullPagePhotoFilter)?.css || 'none',
-                  }}
-                />
-              </AnimatePresence>
-              <div
-                className="absolute inset-0"
-                style={{ background: `rgba(8, 6, 14, ${cfg.fullPagePhotoOverlay ?? 0.45})` }}
-              />
-            </div>
+            (() => {
+              const slideUrl = resolveMediaUrl(resolvedBgPhotos[bgSlideIdx % resolvedBgPhotos.length]);
+              const filterCss = PHOTO_FILTERS.find((f) => f.id === cfg.fullPagePhotoFilter)?.css || 'none';
+              const useContainBg = cfg.fullPagePhotoFit !== 'cover' && cfg.fullPagePhotoFit !== 'fill';
+              return (
+                <div className="absolute inset-0 overflow-hidden bg-black">
+                  <AnimatePresence mode="sync">
+                    <motion.div
+                      key={resolvedBgPhotos[bgSlideIdx % resolvedBgPhotos.length]}
+                      initial={{ opacity: 0, scale: useContainBg ? 1.02 : 1.05 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 1.1, ease: 'easeInOut' }}
+                      className="absolute inset-0 h-full w-full"
+                    >
+                      {useContainBg && (
+                        <img
+                          src={slideUrl}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                          style={{ filter: filterCss }}
+                        />
+                      )}
+                      <img
+                        src={slideUrl}
+                        alt="Slideshow memory background"
+                        className={`relative z-[1] h-full w-full ${useContainBg ? 'object-contain' : 'object-cover'}`}
+                        style={{ filter: filterCss }}
+                      />
+                    </motion.div>
+                  </AnimatePresence>
+                  <div
+                    className="absolute inset-0 z-[2]"
+                    style={{ background: `rgba(8, 6, 14, ${cfg.fullPagePhotoOverlay ?? 0.45})` }}
+                  />
+                </div>
+              );
+            })()
           ) : (
-            <div className="absolute inset-0 overflow-hidden">
-              <img
-                src={resolveMediaUrl(resolvedBgPhotos[0])}
-                alt="Full-page memory backdrop"
-                className={`h-full w-full ${
-                  cfg.fullPagePhotoFit === 'contain'
-                    ? 'object-contain'
-                    : cfg.fullPagePhotoFit === 'fill'
-                    ? 'object-fill'
-                    : 'object-cover'
-                }`}
-                style={{
-                  objectPosition: `${cfg.fullPagePhotoPosX ?? 50}% ${cfg.fullPagePhotoPosY ?? 50}%`,
-                  transform: `scale(${cfg.fullPagePhotoScale ?? 1})`,
-                  transformOrigin: `${cfg.fullPagePhotoPosX ?? 50}% ${cfg.fullPagePhotoPosY ?? 50}%`,
-                  filter: PHOTO_FILTERS.find((f) => f.id === cfg.fullPagePhotoFilter)?.css || 'none',
-                }}
-              />
-              <div
-                className="absolute inset-0"
-                style={{ background: `rgba(8, 6, 14, ${cfg.fullPagePhotoOverlay ?? 0.45})` }}
-              />
-            </div>
+            (() => {
+              const singleUrl = resolveMediaUrl(resolvedBgPhotos[0]);
+              const filterCss = PHOTO_FILTERS.find((f) => f.id === cfg.fullPagePhotoFilter)?.css || 'none';
+              const isSmartOrContain = cfg.fullPagePhotoFit === 'smart' || cfg.fullPagePhotoFit === 'contain';
+              return (
+                <div className="absolute inset-0 overflow-hidden bg-black">
+                  {isSmartOrContain && (
+                    <img
+                      src={singleUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                      style={{ filter: filterCss }}
+                    />
+                  )}
+                  <img
+                    src={singleUrl}
+                    alt="Full-page memory backdrop"
+                    className={`relative z-[1] h-full w-full ${
+                      isSmartOrContain
+                        ? 'object-contain'
+                        : cfg.fullPagePhotoFit === 'fill'
+                        ? 'object-fill'
+                        : 'object-cover'
+                    }`}
+                    style={{
+                      objectPosition: `${cfg.fullPagePhotoPosX ?? 50}% ${cfg.fullPagePhotoPosY ?? 50}%`,
+                      transform: `scale(${cfg.fullPagePhotoScale ?? 1})`,
+                      transformOrigin: `${cfg.fullPagePhotoPosX ?? 50}% ${cfg.fullPagePhotoPosY ?? 50}%`,
+                      filter: filterCss,
+                    }}
+                  />
+                  <div
+                    className="absolute inset-0 z-[2]"
+                    style={{ background: `rgba(8, 6, 14, ${cfg.fullPagePhotoOverlay ?? 0.45})` }}
+                  />
+                </div>
+              );
+            })()
           )
         ) : (
           <>
@@ -642,43 +705,8 @@ export default function GreetingExperiencePlayer({
               background: lightBg ? 'rgba(255,255,255,0.75)' : 'rgba(0,0,0,0.45)',
             }}
           >
-            {greeting.occasionName} • {greeting.experienceType}
+            {greeting.occasionName}
           </span>
-          {greeting.themeName && (
-            <span
-              className="hidden sm:inline-flex rounded-full px-2.5 py-1 text-[10px] font-medium border backdrop-blur-md"
-              style={{
-                borderColor: `${cfg.secondary || cfg.accent}44`,
-                background: lightBg ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.35)',
-              }}
-            >
-              {greeting.themeName}
-            </span>
-          )}
-          {viewerName && (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-medium border backdrop-blur-md"
-              style={{
-                borderColor: `${cfg.accent}55`,
-                background: lightBg ? 'rgba(255,255,255,0.75)' : 'rgba(0,0,0,0.45)',
-              }}
-            >
-              <span>Viewing as {viewerName}</span>
-              {onChangeViewerName && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onChangeViewerName();
-                  }}
-                  className="underline opacity-85 hover:opacity-100"
-                  style={{ color: cfg.accent }}
-                >
-                  Switch
-                </button>
-              )}
-            </span>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 max-w-full">
@@ -871,36 +899,82 @@ export default function GreetingExperiencePlayer({
                       {activePhoto.stickerTag}
                     </span>
                   )}
-                  <div
-                    className={`relative aspect-[16/10] w-full overflow-hidden ${
-                      photoFrame === 'arch' ? 'rounded-t-full rounded-b-xl' : 'rounded-lg'
-                    }`}
-                  >
-                    {activePhoto.mediaType === 'VIDEO' ? (
-                      <video
-                        src={resolveMediaUrl(activePhoto.mediaUrl)}
-                        muted
-                        loop
-                        autoPlay
-                        playsInline
-                        controls
-                        className="h-full w-full object-cover bg-black"
-                        style={{ filter: photoFilterCss }}
-                      />
-                    ) : (
-                      <img
-                        src={resolveMediaUrl(activePhoto.mediaUrl)}
-                        alt={activePhoto.caption || 'Memory'}
-                        className="h-full w-full object-cover transition duration-500"
-                        style={{ filter: photoFilterCss }}
-                      />
-                    )}
-                    {activePhoto.caption && photoFrame !== 'polaroid' && (
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 p-3 text-sm text-white">
-                        {activePhoto.caption}
+                  {(() => {
+                    const activeFitMode = resolvePhotoFitMode(cfg, activePhoto.mediaUrl);
+                    const activeUseContain = activeFitMode !== 'cover';
+                    const activeSrc = resolveMediaUrl(activePhoto.mediaUrl);
+                    return (
+                      <div
+                        className={`relative w-full overflow-hidden ${
+                          activeUseContain
+                            ? compact
+                              ? 'bg-black h-[260px] sm:h-[300px]'
+                              : 'bg-black h-[46dvh] sm:h-[60dvh]'
+                            : 'aspect-[16/10]'
+                        } ${photoFrame === 'arch' ? 'rounded-t-full rounded-b-xl' : 'rounded-lg'}`}
+                      >
+                        {activePhoto.mediaType === 'VIDEO' ? (
+                          <>
+                            {activeUseContain && (
+                              <>
+                                <video
+                                  src={activeSrc}
+                                  muted
+                                  loop
+                                  autoPlay
+                                  playsInline
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                                  style={{ filter: photoFilterCss }}
+                                />
+                                <div className="pointer-events-none absolute inset-0 bg-black/20" aria-hidden="true" />
+                              </>
+                            )}
+                            <video
+                              src={activeSrc}
+                              muted
+                              loop
+                              autoPlay
+                              playsInline
+                              controls
+                              className={`relative z-[1] h-full w-full ${
+                                activeUseContain ? 'object-contain' : 'object-cover bg-black'
+                              }`}
+                              style={{ filter: photoFilterCss }}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            {activeUseContain && (
+                              <>
+                                <img
+                                  src={activeSrc}
+                                  alt=""
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-75"
+                                  style={{ filter: photoFilterCss }}
+                                />
+                                <div className="pointer-events-none absolute inset-0 bg-black/20" aria-hidden="true" />
+                              </>
+                            )}
+                            <img
+                              src={activeSrc}
+                              alt={activePhoto.caption || 'Memory'}
+                              className={`relative z-[1] h-full w-full transition duration-500 ${
+                                activeUseContain ? 'object-contain' : 'object-cover'
+                              }`}
+                              style={{ filter: photoFilterCss }}
+                            />
+                          </>
+                        )}
+                        {activePhoto.caption && photoFrame !== 'polaroid' && (
+                          <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 p-3 text-sm text-white">
+                            {activePhoto.caption}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    );
+                  })()}
                   {photoFrame === 'polaroid' && (
                     <p className="mt-2.5 text-center text-xs font-semibold text-slate-700">
                       {activePhoto.caption || `Memory ${activeSlide + 1} of ${photos.length}`}

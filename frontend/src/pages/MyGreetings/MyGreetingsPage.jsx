@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
-  Eye, ExternalLink, Trash2, Edit3, Ban, Plus, Sparkles, MessageCircleHeart, Copy, Check,
-  Users, Bell, Download, Search, QrCode, CopyPlus, Share2, X, Clock
+  Eye, EyeOff, ExternalLink, Trash2, Edit3, Ban, Plus, Sparkles, MessageCircleHeart, Copy, Check,
+  Users, Bell, Download, Search, QrCode, CopyPlus, Share2, X, Clock, Lock, Unlock, Loader2
 } from 'lucide-react';
 import { wishoraApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
@@ -73,6 +73,33 @@ export default function MyGreetingsPage() {
   const [copiedSlug, setCopiedSlug] = useState('');
   const [downloadGreeting, setDownloadGreeting] = useState(null);
   const [expandedOpensId, setExpandedOpensId] = useState(null);
+  const [pwdEditId, setPwdEditId] = useState(null);
+  const [pwdInput, setPwdInput] = useState('');
+  const [pwdShow, setPwdShow] = useState(false);
+  const [pwdBusyId, setPwdBusyId] = useState(null);
+  const [pwdError, setPwdError] = useState('');
+
+  const handleToggleLinkPassword = async (g, enable) => {
+    if (enable && !pwdInput.trim()) {
+      setPwdError('Enter a password to enable protection.');
+      return;
+    }
+    setPwdBusyId(g.id);
+    setPwdError('');
+    try {
+      const updated = await wishoraApi.updateLinkPassword(g.id, {
+        enabled: enable,
+        password: enable ? pwdInput.trim() : '',
+      });
+      setGreetings((prev) => prev.map((item) => (item.id === g.id ? updated : item)));
+      setPwdEditId(null);
+      setPwdInput('');
+    } catch (err) {
+      setPwdError(err?.response?.data?.message || 'Could not update link password.');
+    } finally {
+      setPwdBusyId(null);
+    }
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -596,6 +623,90 @@ export default function MyGreetingsPage() {
                     )}
                   </div>
                 )}
+
+                  {!g.blocked && g.sharedLink && !g.sharedLink.revoked && (
+                    <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="inline-flex items-center gap-1 font-semibold">
+                          {g.sharedLink.passwordProtected ? (
+                            <Lock className="h-3 w-3 text-amber-400" />
+                          ) : (
+                            <Unlock className="h-3 w-3 text-emerald-400" />
+                          )}
+                          {g.sharedLink.passwordProtected ? 'Password On' : 'Password Off'}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {g.sharedLink.passwordProtected && pwdEditId !== g.id && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPwdError('');
+                                setPwdInput('');
+                                setPwdEditId(g.id);
+                              }}
+                              className="rounded-md border border-slate-300 dark:border-white/15 px-2 py-0.5 text-[10px] font-semibold hover:bg-white/10"
+                            >
+                              Change
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={pwdBusyId === g.id}
+                            onClick={() => {
+                              setPwdError('');
+                              if (g.sharedLink.passwordProtected) {
+                                handleToggleLinkPassword(g, false);
+                              } else {
+                                setPwdInput('');
+                                setPwdEditId((cur) => (cur === g.id ? null : g.id));
+                              }
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
+                              g.sharedLink.passwordProtected
+                                ? 'bg-amber-400 text-slate-950 hover:opacity-90'
+                                : 'border border-amber-400/50 bg-amber-400/15 text-amber-500 dark:text-amber-300 hover:bg-amber-400/25'
+                            }`}
+                          >
+                            {pwdBusyId === g.id && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
+                            {g.sharedLink.passwordProtected ? 'Disable' : 'Enable'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {pwdEditId === g.id && (
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <div className="relative flex-1">
+                              <input
+                                type={pwdShow ? 'text' : 'password'}
+                                value={pwdInput}
+                                onChange={(e) => setPwdInput(e.target.value)}
+                                placeholder="Enter password"
+                                className="w-full rounded-lg border border-amber-400/40 bg-white dark:bg-black/40 px-2.5 py-1 pr-7 text-[11px] focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setPwdShow((s) => !s)}
+                                aria-label={pwdShow ? 'Hide password' : 'Show password'}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400"
+                              >
+                                {pwdShow ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={pwdBusyId === g.id}
+                              onClick={() => handleToggleLinkPassword(g, true)}
+                              className="rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-bold text-slate-950"
+                            >
+                              Save
+                            </button>
+                          </div>
+                          {pwdError && <p className="text-[10px] text-rose-400">{pwdError}</p>}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {!g.blocked && g.sharedLink && !g.sharedLink.revoked && (
                     <div className="grid grid-cols-2 gap-2">

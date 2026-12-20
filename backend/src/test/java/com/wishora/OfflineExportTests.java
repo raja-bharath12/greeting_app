@@ -139,6 +139,8 @@ class OfflineExportTests {
         assertTrue(html.contains("<!DOCTYPE html>"));
         assertTrue(html.contains("data:image/png;base64,"));
         assertTrue(html.contains("data:audio/wav;base64,"));
+        assertTrue(html.contains("object-fit: contain"));
+        assertTrue(html.contains("photoLayout"));
         assertFalse(html.contains("Kiran </script>")); // must be escaped inside JSON/title
         assertTrue(html.contains("Kiran \\u003c/script\\u003e"));
 
@@ -190,6 +192,35 @@ class OfflineExportTests {
                         .header("X-Greeting-Password", "pass99"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF));
+
+        // Disable link password via dedicated toggle endpoint -> open link works without passcode
+        mockMvc.perform(post("/api/greetings/" + greetingId + "/link-password")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":false,\"password\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sharedLink.passwordProtected").value(false));
+
+        mockMvc.perform(get("/api/public/greetings/kiran-export-2026/download/offline.html"))
+                .andExpect(status().isOk());
+
+        // Enabling password with blank string is rejected cleanly
+        mockMvc.perform(post("/api/greetings/" + greetingId + "/link-password")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true,\"password\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+
+        // Re-enable link password -> public download blocked again without passcode
+        mockMvc.perform(post("/api/greetings/" + greetingId + "/link-password")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true,\"password\":\"pass99\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sharedLink.passwordProtected").value(true));
+
+        mockMvc.perform(get("/api/public/greetings/kiran-export-2026/download/offline.html"))
+                .andExpect(status().isUnauthorized());
 
         // Admin blocks greeting -> both public and owner downloads are denied, then clean up
         MvcResult adminLogin = mockMvc.perform(post("/api/auth/firebase")

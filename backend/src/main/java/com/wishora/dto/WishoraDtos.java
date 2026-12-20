@@ -172,6 +172,11 @@ public class WishoraDtos {
             Integer expireAfterOpenMinutes
     ) {}
 
+    public record LinkPasswordRequest(
+            Boolean enabled,
+            String password
+    ) {}
+
     public record SharedLinkDto(
             String slug, String shareUrl, Boolean isPublic, Boolean passwordProtected,
             Instant expiresAt, Boolean revoked, Long openCount, Instant firstOpenedAt, Instant lastOpenedAt,

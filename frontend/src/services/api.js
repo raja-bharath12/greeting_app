@@ -86,6 +86,7 @@ export const wishoraApi = {
   getGreeting: (id) => api.get(`/api/greetings/${id}`).then((r) => r.data),
   getMyGreetings: () => api.get('/api/greetings/my').then((r) => r.data),
   publishGreeting: (id, payload = {}) => api.post(`/api/greetings/${id}/publish`, payload).then((r) => r.data),
+  updateLinkPassword: (id, payload) => api.post(`/api/greetings/${id}/link-password`, payload).then((r) => r.data),
   revokeGreeting: (id) => api.post(`/api/greetings/${id}/revoke`).then((r) => r.data),
   deleteGreeting: (id) => api.delete(`/api/greetings/${id}`).then((r) => r.data),
 

@@ -19,6 +19,8 @@ export function parseThemeConfig(configJson) {
     parallaxDepth: 'immersive',
     safeZoneMode: 'adaptive',
     photoLayout: 'polaroid-scatter',
+    photoFit: 'contain',
+    photoFitMap: {},
     photoMotion: 'fade-rise',
     photoMotionSpeed: 'normal',
     bgMode: 'default',
@@ -27,14 +29,14 @@ export function parseThemeConfig(configJson) {
     bgCustomPhotos: [],
     bgCustomVideos: [],
     fullPagePhotoUrl: '',
-    fullPagePhotoFit: 'cover',
+    fullPagePhotoFit: 'smart',
     fullPagePhotoPosX: 50,
     fullPagePhotoPosY: 50,
     fullPagePhotoScale: 1,
     fullPagePhotoOverlay: 0.45,
     fullPagePhotoFilter: 'none',
     fullPageVideoUrl: '',
-    fullPageVideoFit: 'cover',
+    fullPageVideoFit: 'smart',
     fullPageVideoPosX: 50,
     fullPageVideoPosY: 50,
     fullPageVideoScale: 1,
@@ -85,6 +87,11 @@ export function parseThemeConfig(configJson) {
       parallaxDepth: parsed.parallaxDepth || defaults.parallaxDepth,
       safeZoneMode: parsed.safeZoneMode || defaults.safeZoneMode,
       photoLayout: parsed.photoLayout || defaults.photoLayout,
+      photoFit: parsed.photoFit === 'cover' ? 'cover' : 'contain',
+      photoFitMap:
+        parsed.photoFitMap && typeof parsed.photoFitMap === 'object' && !Array.isArray(parsed.photoFitMap)
+          ? parsed.photoFitMap
+          : {},
       photoMotion: parsed.photoMotion || defaults.photoMotion,
       photoMotionSpeed: parsed.photoMotionSpeed || defaults.photoMotionSpeed,
       bgMode: inferredBgMode,
@@ -466,6 +473,19 @@ export const PHOTO_FILTERS = [
   { id: 'bw-noir', label: 'B&W Noir', css: 'grayscale(1) contrast(1.18)' },
   { id: 'dreamy-soft', label: 'Dreamy Glow', css: 'brightness(1.08) saturate(1.15) contrast(0.94)' },
 ];
+
+export const PHOTO_FIT_OPTIONS = [
+  { id: 'contain', label: 'Full Photo (No Cropping)', desc: 'Shows the entire photo with a soft blurred ambient fill behind it' },
+  { id: 'cover', label: 'Fill Frame (Crop Edges)', desc: 'Edge-to-edge zoom that fills the frame tightly' },
+];
+
+export function resolvePhotoFitMode(cfg, mediaUrl) {
+  if (mediaUrl && cfg?.photoFitMap && typeof cfg.photoFitMap === 'object') {
+    const specific = cfg.photoFitMap[mediaUrl];
+    if (specific === 'cover' || specific === 'contain') return specific;
+  }
+  return cfg?.photoFit === 'cover' ? 'cover' : 'contain';
+}
 
 export const PHOTO_FRAME_STYLES = [
   { id: 'clean', label: 'Modern Rounded' },
