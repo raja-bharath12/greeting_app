@@ -164,11 +164,18 @@ public class WishoraDtos {
             Long fileSizeBytes, String mimeType, String filterPreset, String frameStyle, String stickerTag
     ) {}
 
-    public record PublishGreetingRequest(Boolean isPublic, String password, Instant expiresAt, String customSlug) {}
+    public record PublishGreetingRequest(
+            Boolean isPublic,
+            String password,
+            Instant expiresAt,
+            String customSlug,
+            Integer expireAfterOpenMinutes
+    ) {}
 
     public record SharedLinkDto(
             String slug, String shareUrl, Boolean isPublic, Boolean passwordProtected,
-            Instant expiresAt, Boolean revoked, Long openCount, Instant firstOpenedAt, Instant lastOpenedAt
+            Instant expiresAt, Boolean revoked, Long openCount, Instant firstOpenedAt, Instant lastOpenedAt,
+            Integer expireAfterOpenMinutes
     ) {}
 
     public record GreetingDto(
@@ -197,7 +204,8 @@ public class WishoraDtos {
             String chaptersJson, String stickersJson, List<GreetingReactionDto> reactions,
             String eventConfigJson, String giftConfigJson, List<GreetingRsvpDto> rsvps,
             String customMusicUrl, String customMusicTitle, Double musicStartSec, Double musicDurationSec,
-            Boolean voiceNarrationEnabled
+            Boolean voiceNarrationEnabled,
+            Instant expiresAt, Integer expireAfterOpenMinutes
     ) {}
 
     public record UnlockGreetingRequest(String password) {}

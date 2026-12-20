@@ -205,6 +205,15 @@ export default function WatchGreetingPage() {
       } catch {
         // Ignore storage errors
       }
+      // Refresh metadata so any post-open expiry timestamp computed on first open is reflected immediately
+      try {
+        const refreshed = password
+          ? await wishoraApi.unlockPublicGreeting(slug, password, { countOpen: false })
+          : await wishoraApi.viewPublicGreeting(slug, null, { countOpen: false });
+        setData(refreshed);
+      } catch {
+        // Ignore refresh error if just opened
+      }
       setViewerName(cleanName);
     } catch (err) {
       setCheckinError(err?.response?.data?.message || 'Unable to open greeting right now. Please try again.');
@@ -302,7 +311,13 @@ export default function WatchGreetingPage() {
           onChangeViewerName={handleSwitchViewer}
         />
       </div>
-      <div className="relative z-20 py-4 px-4 text-center">
+      <div className="relative z-20 py-4 px-4 text-center flex flex-wrap items-center justify-center gap-2">
+        {data?.expiresAt && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-black/55 px-3.5 py-2 text-xs text-rose-200 backdrop-blur-md">
+            <Clock className="h-3.5 w-3.5 text-rose-300" />
+            Available until {new Date(data.expiresAt).toLocaleString()}
+          </span>
+        )}
         <Link
           to="/"
           className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-4 py-2 text-xs text-slate-200 backdrop-blur-md hover:text-white transition"

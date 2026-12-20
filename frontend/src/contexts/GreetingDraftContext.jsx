@@ -32,8 +32,6 @@ const EMPTY_CHANGED_STEPS = {
   3: false,
   4: false,
   5: false,
-  6: false,
-  7: false,
 };
 
 const INITIAL_DRAFT = {
@@ -71,6 +69,13 @@ const INITIAL_DRAFT = {
   videoAspectRatio: '16:9',
   durationSeconds: 30,
   scheduledAt: '',
+  closeMode: 'never',
+  closeDurationValue: 1,
+  closeDurationUnit: 'days',
+  customCloseAt: '',
+  postOpenPreset: 'off',
+  postOpenValue: 24,
+  postOpenUnit: 'hours',
   media: [],
   chaptersJson: '[]',
   stickersJson: '[]',
@@ -90,7 +95,7 @@ export function GreetingDraftProvider({ children }) {
         ...INITIAL_DRAFT,
         ...parsed,
         changedSteps: { ...EMPTY_CHANGED_STEPS, ...(parsed.changedSteps || {}) },
-        maxUnlockedStep: Math.max(1, Number(parsed.maxUnlockedStep) || 1),
+        maxUnlockedStep: Math.min(5, Math.max(1, Number(parsed.maxUnlockedStep) || 1)),
       };
     } catch {
       return INITIAL_DRAFT;
@@ -146,7 +151,7 @@ export function GreetingDraftProvider({ children }) {
 
   const unlockStep = (stepNum) => {
     setDraft((prev) => {
-      const target = Math.min(7, Math.max(Number(prev.maxUnlockedStep) || 1, Number(stepNum) || 1));
+      const target = Math.min(5, Math.max(Number(prev.maxUnlockedStep) || 1, Number(stepNum) || 1));
       if (target === prev.maxUnlockedStep) return prev;
       return persist({ ...prev, maxUnlockedStep: target });
     });
@@ -164,7 +169,7 @@ export function GreetingDraftProvider({ children }) {
       ...INITIAL_DRAFT,
       ...patch,
       changedSteps: nextChanged,
-      maxUnlockedStep: Math.min(7, Math.max(1, Number(options?.unlockStep) || 1)),
+      maxUnlockedStep: Math.min(5, Math.max(1, Number(options?.unlockStep) || 1)),
     });
     setDraft(next);
   };

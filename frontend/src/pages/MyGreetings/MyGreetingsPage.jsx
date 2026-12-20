@@ -48,15 +48,18 @@ function buildDraftFromGreeting(g, { asDuplicate = false } = {}) {
     stickersJson: g.stickersJson || '[]',
     eventConfigJson: g.eventConfigJson || '',
     giftConfigJson: g.giftConfigJson || '',
-    maxUnlockedStep: 7,
+    scheduledAt: g.scheduledAt ? new Date(new Date(g.scheduledAt).getTime() - new Date(g.scheduledAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '',
+    closeMode: !asDuplicate && g.sharedLink?.expiresAt ? 'exact' : 'never',
+    customCloseAt: !asDuplicate && g.sharedLink?.expiresAt
+      ? new Date(new Date(g.sharedLink.expiresAt).getTime() - new Date(g.sharedLink.expiresAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+      : '',
+    maxUnlockedStep: 5,
     changedSteps: {
       1: true,
-      2: Boolean(g.customThemeConfigJson || (g.stickersJson && g.stickersJson !== '[]')),
-      3: asDuplicate ? false : Boolean(g.recipientName && g.senderName),
-      4: Boolean(g.message && g.message.trim()),
-      5: Boolean(g.media && g.media.length > 0),
-      6: Boolean(g.customMusicUrl || g.musicAudioUrl || g.customVoiceUrl || g.voiceAudioUrl),
-      7: asDuplicate ? false : Boolean(g.status === 'PUBLISHED' || g.scheduledAt),
+      2: asDuplicate ? false : Boolean(g.recipientName && g.message),
+      3: Boolean(g.customThemeConfigJson || (g.stickersJson && g.stickersJson !== '[]')),
+      4: Boolean(g.media && g.media.length > 0),
+      5: Boolean(g.customMusicUrl || g.musicAudioUrl || g.customVoiceUrl || g.voiceAudioUrl),
     },
   };
 }
@@ -229,8 +232,8 @@ export default function MyGreetingsPage() {
   };
 
   const handleDuplicate = (g) => {
-    resetDraftWith(buildDraftFromGreeting(g, { asDuplicate: true }), { step: 3, unlockStep: 7 });
-    navigate('/customize?step=3');
+    resetDraftWith(buildDraftFromGreeting(g, { asDuplicate: true }), { step: 2, unlockStep: 5 });
+    navigate('/customize?step=2');
   };
 
   const handleDelete = async (id) => {
@@ -464,6 +467,25 @@ export default function MyGreetingsPage() {
               <div className="mt-5 space-y-3 border-t border-slate-200 dark:border-white/10 pt-4">
                 {g.sharedLink && !g.blocked && (
                   <div className="space-y-2">
+                    {(g.sharedLink.expiresAt || g.sharedLink.expireAfterOpenMinutes) && (
+                      <div className="flex flex-wrap gap-1.5 text-[10px]">
+                        {g.sharedLink.expiresAt && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 font-medium text-rose-400">
+                            <Clock className="h-2.5 w-2.5" /> Closes {new Date(g.sharedLink.expiresAt).toLocaleString()}
+                          </span>
+                        )}
+                        {g.sharedLink.expireAfterOpenMinutes && (
+                          <span className="rounded-full bg-amber-400/10 px-2 py-0.5 font-medium text-amber-400">
+                            {g.sharedLink.expireAfterOpenMinutes >= 1440
+                              ? `${Math.round(g.sharedLink.expireAfterOpenMinutes / 1440)}d`
+                              : g.sharedLink.expireAfterOpenMinutes >= 60
+                              ? `${Math.round(g.sharedLink.expireAfterOpenMinutes / 60)}h`
+                              : `${g.sharedLink.expireAfterOpenMinutes}m`}{' '}
+                            post-open expiry
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between text-xs text-slate-400">
                       <button
                         type="button"

@@ -223,18 +223,18 @@ class WishoraApiTests {
     }
 
     @Test
-    void photoUploadLimitAllowsTenAndRejectsEleven() throws Exception {
-        String tenItems = buildMediaJson(10);
+    void photoUploadLimitAllowsTwentyFiveAndRejectsTwentySix() throws Exception {
+        String twentyFiveItems = buildMediaJson(25);
         mockMvc.perform(post("/api/greetings")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"A\",\"senderName\":\"B\",\"message\":\"Hello\",\"media\":" + tenItems + "}"))
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"A\",\"senderName\":\"B\",\"message\":\"Hello\",\"media\":" + twentyFiveItems + "}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.media", hasSize(10)));
+                .andExpect(jsonPath("$.media", hasSize(25)));
 
-        String elevenItems = buildMediaJson(11);
+        String twentySixItems = buildMediaJson(26);
         mockMvc.perform(post("/api/greetings")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"A\",\"senderName\":\"B\",\"message\":\"Hello\",\"media\":" + elevenItems + "}"))
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"A\",\"senderName\":\"B\",\"message\":\"Hello\",\"media\":" + twentySixItems + "}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -747,6 +747,64 @@ class WishoraApiTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.media[0].mediaType").value("VIDEO"))
                 .andExpect(jsonPath("$.media[0].mediaUrl").value(videoUrl));
+    }
+
+    @Test
+    void postOpenExpirySetsExpiresAtOnFirstOpenAndExpandedAudioUploadsWork() throws Exception {
+        MockMultipartFile wmaAudio = new MockMultipartFile(
+                "file", "voice-note.wma", "application/octet-stream", "fake-wma-bytes".getBytes()
+        );
+        mockMvc.perform(multipart("/api/media/upload")
+                        .file(wmaAudio)
+                        .param("folder", "music"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value(containsString("/api/media/files/music/")))
+                .andExpect(jsonPath("$.mimeType").value("audio/x-ms-wma"));
+
+        MockMultipartFile cafAudio = new MockMultipartFile(
+                "file", "iphone-memo.caf", "audio/x-caf", "fake-caf-bytes".getBytes()
+        );
+        mockMvc.perform(multipart("/api/media/upload")
+                        .file(cafAudio)
+                        .param("folder", "music"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mimeType").value("audio/x-caf"));
+
+        String authRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"TimingTester\",\"email\":\"timing-" + System.nanoTime() + "@test.com\",\"password\":\"secret123\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = objectMapper.readTree(authRes).get("token").asText();
+
+        String created = mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"Meera\",\"senderName\":\"Raj\",\"message\":\"Timed greeting\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long gid = objectMapper.readTree(created).get("id").asLong();
+
+        String published = mockMvc.perform(post("/api/greetings/" + gid + "/publish")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPublic\":true,\"expireAfterOpenMinutes\":60}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sharedLink.expireAfterOpenMinutes").value(60))
+                .andExpect(jsonPath("$.sharedLink.expiresAt").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        String slug = objectMapper.readTree(published).get("sharedLink").get("slug").asText();
+
+        mockMvc.perform(post("/api/public/greetings/" + slug + "/open")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"viewerName\":\"Meera\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/greetings/" + gid)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sharedLink.firstOpenedAt").exists())
+                .andExpect(jsonPath("$.sharedLink.expiresAt").exists());
     }
 
     private String buildMediaJson(int count) {

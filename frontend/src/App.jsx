@@ -144,10 +144,6 @@ function AppShell() {
   const isRecipientView = location.pathname.startsWith('/g/');
   const isAuthView = location.pathname === '/auth';
   const isCustomizeView = location.pathname === '/customize';
-  const customizeStep = isCustomizeView
-    ? Number(new URLSearchParams(location.search).get('step') || '1')
-    : null;
-  const hideFooterOnStudioSteps = isCustomizeView && customizeStep !== 7;
 
   return (
     <div className="flex min-h-[100dvh] w-full flex-col">
@@ -171,11 +167,7 @@ function AppShell() {
           </Routes>
         </Suspense>
       </main>
-      {!isRecipientView && !isAuthView && !hideFooterOnStudioSteps && (
-        <div className={isCustomizeView ? 'hidden md:block' : undefined}>
-          <Footer />
-        </div>
-      )}
+      {!isRecipientView && !isAuthView && !isCustomizeView && <Footer />}
       <NotificationCenter />
     </div>
   );

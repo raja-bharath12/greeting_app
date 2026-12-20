@@ -29,7 +29,7 @@ public class GreetingService {
 
     private static final String SLUG_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final int MAX_PHOTO_COUNT = 10;
+    private static final int MAX_PHOTO_COUNT = 25;
     private static final Pattern MANAGED_MEDIA_URL_PATTERN = Pattern.compile("/api/media/files/[A-Za-z0-9/_.-]+");
 
     private final GreetingRepository greetingRepository;
@@ -178,6 +178,16 @@ public class GreetingService {
                 }
             }
             link.setExpiresAt(req.expiresAt());
+            Integer postOpenMins = req.expireAfterOpenMinutes() != null && req.expireAfterOpenMinutes() > 0
+                    ? req.expireAfterOpenMinutes()
+                    : null;
+            link.setExpireAfterOpenMinutes(postOpenMins);
+            if (postOpenMins != null && link.getFirstOpenedAt() != null) {
+                Instant postOpenDeadline = link.getFirstOpenedAt().plusSeconds(postOpenMins * 60L);
+                if (link.getExpiresAt() == null || postOpenDeadline.isBefore(link.getExpiresAt())) {
+                    link.setExpiresAt(postOpenDeadline);
+                }
+            }
         }
         link.setRevoked(false);
         sharedLinkRepository.save(link);
@@ -442,9 +452,7 @@ public class GreetingService {
 
         long currentCount = link.getOpenCount() != null ? link.getOpenCount() : 0L;
         link.setOpenCount(currentCount + 1);
-        if (link.getFirstOpenedAt() == null) {
-            link.setFirstOpenedAt(logEntry.getOpenedAt());
-        }
+        applyFirstOpenExpiry(link, logEntry.getOpenedAt());
         link.setLastOpenedAt(logEntry.getOpenedAt());
         sharedLinkRepository.save(link);
 
@@ -477,7 +485,8 @@ public class GreetingService {
                 null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                 null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
                 null, null, List.of(), null, null, List.of(),
-                null, null, null, null, g.getVoiceNarrationEnabled()
+                null, null, null, null, g.getVoiceNarrationEnabled(),
+                link.getExpiresAt(), link.getExpireAfterOpenMinutes()
         );
     }
 
@@ -514,7 +523,8 @@ public class GreetingService {
                         null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                         null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
                         null, null, List.of(), null, null, List.of(),
-                        null, null, null, null, g.getVoiceNarrationEnabled()
+                        null, null, null, null, g.getVoiceNarrationEnabled(),
+                        link.getExpiresAt(), link.getExpireAfterOpenMinutes()
                 );
             }
         }
@@ -528,16 +538,15 @@ public class GreetingService {
                     null, null, g.getSurpriseRevealType(), g.getExperienceType(),
                     null, null, g.getVoiceId(), null, null, null, List.of(), g.getScheduledAt(),
                     null, null, List.of(), null, null, List.of(),
-                    null, null, null, null, g.getVoiceNarrationEnabled()
+                    null, null, null, null, g.getVoiceNarrationEnabled(),
+                    link.getExpiresAt(), link.getExpireAfterOpenMinutes()
             );
         }
 
         if (countOpen) {
             long currentCount = link.getOpenCount() != null ? link.getOpenCount() : 0L;
             link.setOpenCount(currentCount + 1);
-            if (link.getFirstOpenedAt() == null) {
-                link.setFirstOpenedAt(Instant.now());
-            }
+            applyFirstOpenExpiry(link, Instant.now());
             link.setLastOpenedAt(Instant.now());
             sharedLinkRepository.save(link);
         }
@@ -594,7 +603,9 @@ public class GreetingService {
                 g.getCustomMusicTitle(),
                 g.getMusicStartSec(),
                 g.getMusicDurationSec(),
-                g.getVoiceNarrationEnabled()
+                g.getVoiceNarrationEnabled(),
+                link.getExpiresAt(),
+                link.getExpireAfterOpenMinutes()
         );
     }
 
@@ -674,7 +685,7 @@ public class GreetingService {
                 .filter(item -> item.mediaType() == null || !"AUDIO".equalsIgnoreCase(item.mediaType()))
                 .count();
         if (photoCount > MAX_PHOTO_COUNT) {
-            throw new BadRequestException("You can attach up to " + MAX_PHOTO_COUNT + " photographs per greeting.");
+            throw new BadRequestException("You can attach up to " + MAX_PHOTO_COUNT + " photos or videos per greeting.");
         }
         mediaRepository.deleteByGreetingId(g.getId());
         int idx = 0;
@@ -701,6 +712,19 @@ public class GreetingService {
         }
         if (principal == null || (!g.getUser().getId().equals(principal.userId()) && !"ADMIN".equals(principal.role()))) {
             throw new UnauthorizedException("You cannot " + action + " someone else's greeting.");
+        }
+    }
+
+    private void applyFirstOpenExpiry(SharedLink link, Instant openedAt) {
+        if (link.getFirstOpenedAt() == null) {
+            link.setFirstOpenedAt(openedAt);
+            Integer mins = link.getExpireAfterOpenMinutes();
+            if (mins != null && mins > 0) {
+                Instant postOpenDeadline = openedAt.plusSeconds(mins * 60L);
+                if (link.getExpiresAt() == null || postOpenDeadline.isBefore(link.getExpiresAt())) {
+                    link.setExpiresAt(postOpenDeadline);
+                }
+            }
         }
     }
 
@@ -769,7 +793,8 @@ public class GreetingService {
                             l.getRevoked(),
                             l.getOpenCount(),
                             l.getFirstOpenedAt(),
-                            l.getLastOpenedAt()
+                            l.getLastOpenedAt(),
+                            l.getExpireAfterOpenMinutes()
                     );
                 })
                 .orElse(null);

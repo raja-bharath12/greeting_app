@@ -22,18 +22,17 @@ import {
   PHOTO_LAYOUT_THEMES,
   PHOTO_MOTION_OPTIONS,
   PHOTO_MOTION_SPEEDS,
-  getGeneralThemes,
   parseThemeConfig,
-  isLightColor,
   safeParseJsonArray,
 } from '../../utils/themeUtils';
 import GreetingExperiencePlayer from '../Animations/GreetingExperiencePlayer';
-import OccasionMotifOverlay from '../Animations/OccasionMotifOverlay';
 import ShareModal from './ShareModal';
 import ThemeDesignerPanel from './ThemeDesignerPanel';
 import MusicImporterClipper from './MusicImporterClipper';
 import PhotoCropModal from './PhotoCropModal';
 import FullPagePhotoDragStudio from './FullPagePhotoDragStudio';
+import TemplateCoverflowCarousel from './TemplateCoverflowCarousel';
+import LinkTimingPanel, { computeTimingSummary, formatReadableDuration } from './LinkTimingPanel';
 import {
   VOICE_CATALOG,
   buildVoiceSampleText,
@@ -255,29 +254,27 @@ function PhotoLayoutWireframe({ layoutId }) {
 }
 
 const STEPS = [
-  { id: 1, label: 'Occasion & Theme', shortLabel: 'Occasion', icon: Palette },
-  { id: 2, label: 'Theme Mixer', shortLabel: 'Mixer', icon: Sliders },
-  { id: 3, label: 'Recipient & Badges', shortLabel: 'Recipient', icon: User },
-  { id: 4, label: 'Message & Story', shortLabel: 'Message', icon: MessageSquare },
-  { id: 5, label: 'Photographs', shortLabel: 'Photos', icon: ImageIcon },
-  { id: 6, label: 'Audio & Voice', shortLabel: 'Audio', icon: Music },
-  { id: 7, label: 'Reveal & Publish', shortLabel: 'Publish', icon: Sparkles },
+  { id: 1, label: 'Choose Template', shortLabel: 'Template', icon: Palette },
+  { id: 2, label: 'Details & Timing', shortLabel: 'Details', icon: MessageSquare },
+  { id: 3, label: 'Style & 3D World', shortLabel: 'Style', icon: Sliders },
+  { id: 4, label: 'Photos & Video', shortLabel: 'Media', icon: ImageIcon },
+  { id: 5, label: 'Music & Publish', shortLabel: 'Publish', icon: Music },
 ];
 
 export default function GreetingEditor() {
   const { draft, updateDraft, markStepChanged, unlockStep, resetDraft, resetDraftWith } = useGreetingDraft();
   const [searchParams, setSearchParams] = useSearchParams();
-  const maxUnlockedStep = Math.min(7, Math.max(1, Number(draft.maxUnlockedStep) || 1));
-  const rawRequestedStep = Math.min(7, Math.max(1, Number(searchParams.get('step')) || 1));
+  const maxUnlockedStep = Math.min(5, Math.max(1, Number(draft.maxUnlockedStep) || 1));
+  const rawRequestedStep = Math.min(5, Math.max(1, Number(searchParams.get('step')) || 1));
   const step = Math.min(rawRequestedStep, maxUnlockedStep);
   const stepScrollRef = useRef({});
   const leftPanelScrollRef = useRef(null);
   const prevStepRef = useRef(step);
   const restoringStepScrollRef = useRef(false);
-  const step3OccasionInputRef = useRef(null);
+  const step2OccasionInputRef = useRef(null);
   const isDesktopPaneScrollActive = () => {
     const el = leftPanelScrollRef.current;
-    return Boolean(el && step < 7 && el.scrollHeight > el.clientHeight + 2);
+    return Boolean(el && el.scrollHeight > el.clientHeight + 2);
   };
   const readActiveScrollPos = () =>
     isDesktopPaneScrollActive() && leftPanelScrollRef.current
@@ -285,7 +282,7 @@ export default function GreetingEditor() {
       : window.scrollY;
   const applyActiveScrollPos = (top) => {
     const paneEl = leftPanelScrollRef.current;
-    if (paneEl && step < 7 && paneEl.scrollHeight > paneEl.clientHeight + 2) {
+    if (paneEl && paneEl.scrollHeight > paneEl.clientHeight + 2) {
       paneEl.scrollTop = top;
       window.scrollTo({ top: 0, behavior: 'auto' });
     } else {
@@ -294,7 +291,7 @@ export default function GreetingEditor() {
   };
   const setStep = (nextOrUpdater) => {
     const target = typeof nextOrUpdater === 'function' ? nextOrUpdater(step) : nextOrUpdater;
-    const bounded = Math.min(7, Math.max(1, Number(target) || 1));
+    const bounded = Math.min(5, Math.max(1, Number(target) || 1));
     stepScrollRef.current[step] = readActiveScrollPos();
     if (bounded > maxUnlockedStep) {
       unlockStep(bounded);
@@ -304,7 +301,6 @@ export default function GreetingEditor() {
   const [occasions, setOccasions] = useState([]);
   const [occasionThemes, setOccasionThemes] = useState([]);
   const [allThemes, setAllThemes] = useState([]);
-  const [mobileThemeScope, setMobileThemeScope] = useState('general');
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [musicList, setMusicList] = useState([]);
   const isMobile = useIsMobile();
@@ -390,8 +386,6 @@ export default function GreetingEditor() {
 
   // Publish privacy & link options
   const [linkPassword, setLinkPassword] = useState('');
-  const [expiryPreset, setExpiryPreset] = useState('never');
-  const [expiresDays, setExpiresDays] = useState('');
   const [customSlug, setCustomSlug] = useState('');
 
   useEffect(() => {
@@ -461,9 +455,9 @@ export default function GreetingEditor() {
   }, [step]);
 
   const goToStep = (targetStep) => {
-    const bounded = Math.min(7, Math.max(1, Number(targetStep) || 1));
+    const bounded = Math.min(5, Math.max(1, Number(targetStep) || 1));
     if (bounded > maxUnlockedStep) {
-      setErrorMsg(`Please complete Step ${maxUnlockedStep} first using "Continue" before moving to Step ${bounded}.`);
+      setErrorMsg(`Please complete Step ${maxUnlockedStep} first using "Next" before moving to Step ${bounded}.`);
       return;
     }
     setErrorMsg('');
@@ -472,22 +466,28 @@ export default function GreetingEditor() {
   };
 
   const handleContinueStep = () => {
-    if (step === 3 && (!draft.occasionName?.trim() || !draft.recipientName.trim() || !draft.senderName.trim())) {
-      setErrorMsg('Please enter Occasion, Recipient Name, and Your Name before continuing to Step 4.');
-      return;
-    }
-    if (step === 4 && !draft.message.trim()) {
-      setErrorMsg('Please write or AI-generate your greeting message before continuing to Step 5.');
-      return;
+    if (step === 2) {
+      if (!draft.occasionName?.trim() || !draft.recipientName.trim() || !draft.senderName.trim()) {
+        setErrorMsg('Please enter Occasion, Recipient Name, and Your Name before continuing.');
+        return;
+      }
+      if (!draft.message.trim()) {
+        setErrorMsg('Please write or AI-generate your greeting message before continuing.');
+        return;
+      }
+      if (computeTimingSummary(draft).invalidCloseBeforeOpen) {
+        setErrorMsg('Close Date & Time must be after Link Opening Date & Time.');
+        return;
+      }
     }
     setErrorMsg('');
     stepScrollRef.current[step] = readActiveScrollPos();
-    const nextStep = Math.min(7, step + 1);
+    const nextStep = Math.min(5, step + 1);
     unlockStep(nextStep);
     setSearchParams({ step: String(nextStep) });
   };
 
-  const patchStudioConfig = (patch, targetStep = 5) => {
+  const patchStudioConfig = (patch, targetStep = 3) => {
     const next = { ...effectiveCfg, ...patch };
     updateDraft({ customThemeConfigJson: JSON.stringify(next) }, { step: targetStep });
   };
@@ -505,13 +505,11 @@ export default function GreetingEditor() {
     setCustomSticker('');
     setNewChapter({ title: '', date: '', note: '' });
     setLinkPassword('');
-    setExpiryPreset('never');
-    setExpiresDays('');
     setCustomSlug('');
     setPreviewRevealMode(false);
   };
 
-  const handleStep3OccasionChange = (value) => {
+  const handleOccasionInputChange = (value) => {
     const trimmed = value.trim();
     const matched = occasions.find(
       (o) =>
@@ -526,21 +524,21 @@ export default function GreetingEditor() {
           occasionName: matched.name,
           customOccasionName: '',
         },
-        { step: 3 }
+        { step: 2 }
       );
       return;
     }
-    const customSlug = trimmed
+    const cleanSlug = trimmed
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
     updateDraft(
       {
-        occasionSlug: customSlug || 'celebration',
+        occasionSlug: cleanSlug || 'celebration',
         occasionName: value,
         customOccasionName: trimmed,
       },
-      { step: 3 }
+      { step: 2 }
     );
   };
 
@@ -616,10 +614,9 @@ export default function GreetingEditor() {
     } else {
       updateDraft(themePatch, { step: 1, unlockStep: 2 });
     }
-    setStatusNote(`Applied "${theme.name}" theme with ${cfg.scene3d} 3D scene & ${cfg.cardStyle} frame.`);
-    if (isMobile) {
-      setSearchParams({ step: '2' });
-    }
+    setStatusNote(`Applied "${theme.name}" template with ${cfg.scene3d} 3D scene & ${cfg.cardStyle} frame.`);
+    unlockStep(2);
+    setSearchParams({ step: '2' });
   };
 
   const handleAiAutoStyle = async () => {
@@ -644,7 +641,7 @@ export default function GreetingEditor() {
         surpriseRevealType: res.suggestedRevealType || draft.surpriseRevealType,
         message: draft.message.trim() ? draft.message : res.suggestedMessage,
         secretMessage: draft.secretMessage.trim() ? draft.secretMessage : res.suggestedSecretMessage,
-      }, { steps: addedMessage ? [1, 4] : [1] });
+      }, { steps: addedMessage ? [1, 2] : [1] });
       setCaptionIdeas(res.captionIdeas || []);
       setStatusNote(
         `AI Studio matched "${res.recommendedThemeName}" + ${res.suggestedRevealType} reveal (${res.mode} mode).`
@@ -658,8 +655,8 @@ export default function GreetingEditor() {
 
   const handleAiMessage = async (action) => {
     if (!draft.recipientName.trim()) {
-      setErrorMsg('Please enter the recipient name in Step 3 first.');
-      setStep(3);
+      setErrorMsg('Please enter the recipient name first.');
+      setStep(2);
       return;
     }
     setErrorMsg('');
@@ -675,7 +672,7 @@ export default function GreetingEditor() {
         action,
         existingMessage: draft.message,
       });
-      updateDraft({ message: res.message }, { step: 4 });
+      updateDraft({ message: res.message }, { step: 2 });
       setStatusNote(`Generated via ${res.provider} (${res.mode} mode)`);
     } catch (err) {
       setErrorMsg(err?.response?.data?.message || 'AI message service is temporarily unavailable.');
@@ -686,7 +683,8 @@ export default function GreetingEditor() {
 
   const handleGenerateVoice = async () => {
     if (!draft.message.trim()) {
-      setErrorMsg('Please add a greeting message before generating voice narration.');
+      setErrorMsg('Please add a greeting message in Details & Timing before generating voice narration.');
+      setStep(2);
       return;
     }
     setErrorMsg('');
@@ -703,7 +701,7 @@ export default function GreetingEditor() {
         voiceNarrationEnabled: true,
         voiceId: res.voiceId || activePreset.id,
         voiceAudioUrl: res.audioUrl,
-      }, { step: 6 });
+      }, { step: 5 });
       setStatusNote(res.note || `Narration ready (${res.provider})`);
     } catch (err) {
       setErrorMsg(err?.response?.data?.message || 'Could not generate voice narration.');
@@ -803,11 +801,11 @@ export default function GreetingEditor() {
         const file = new File([blob], `voice-${Date.now()}.webm`, { type: 'audio/webm' });
         try {
           const uploaded = await wishoraApi.uploadMedia(file, 'voice');
-          updateDraft({ customVoiceUrl: uploaded.url, voiceNarrationEnabled: true }, { step: 6 });
+          updateDraft({ customVoiceUrl: uploaded.url, voiceNarrationEnabled: true }, { step: 5 });
           setStatusNote('Personal voice recording attached.');
         } catch {
           const localUrl = URL.createObjectURL(blob);
-          updateDraft({ customVoiceUrl: localUrl, voiceNarrationEnabled: true }, { step: 6 });
+          updateDraft({ customVoiceUrl: localUrl, voiceNarrationEnabled: true }, { step: 5 });
           setStatusNote('Personal voice recorded locally.');
         }
       };
@@ -860,7 +858,7 @@ export default function GreetingEditor() {
         media: nextMedia,
         customThemeConfigJson: JSON.stringify(nextCfg),
       };
-    }, { step: 5 });
+    }, { step: 4 });
   };
 
   const isVideoFile = (file) =>
@@ -940,7 +938,7 @@ export default function GreetingEditor() {
           fullPagePhotoUrl: urls[0] || prevCfg.fullPagePhotoUrl || '',
         };
         return { ...prev, customThemeConfigJson: JSON.stringify(nextCfg) };
-      }, { step: 5 });
+      }, { step: 4 });
     } finally {
       setUploading(false);
     }
@@ -985,7 +983,7 @@ export default function GreetingEditor() {
         const item = await uploadSinglePhoto(file, draft.media.length + uploadedItems.length);
         uploadedItems.push(item);
       }
-      updateDraft((prev) => ({ ...prev, media: [...prev.media, ...uploadedItems] }), { step: 5 });
+      updateDraft((prev) => ({ ...prev, media: [...prev.media, ...uploadedItems] }), { step: 4 });
     } finally {
       setUploading(false);
     }
@@ -1021,7 +1019,7 @@ export default function GreetingEditor() {
             fullPagePhotoUrl: uploaded.mediaUrl,
           };
           return { ...prev, customThemeConfigJson: JSON.stringify(nextCfg) };
-        }, { step: 5 });
+        }, { step: 4 });
       } else {
         const idx = cropModalState.index;
         const existing = draft.media[idx];
@@ -1055,7 +1053,7 @@ export default function GreetingEditor() {
               media: nextMedia,
               customThemeConfigJson: JSON.stringify(nextCfg),
             };
-          }, { step: 5 });
+          }, { step: 4 });
         }
       }
       closeCropModal();
@@ -1093,7 +1091,7 @@ export default function GreetingEditor() {
               fullPageVideoPosY: effectiveCfg.fullPageVideoPosY ?? 50,
               fullPageVideoScale: effectiveCfg.fullPageVideoScale ?? 1,
             },
-        5
+        4
       );
       return;
     }
@@ -1112,7 +1110,7 @@ export default function GreetingEditor() {
           bgPhotoUrls: nextUrls,
           fullPagePhotoUrl: nextUrls[0] || '',
         },
-        5
+        4
       );
       return;
     }
@@ -1131,7 +1129,7 @@ export default function GreetingEditor() {
             fullPagePhotoPosY: effectiveCfg.fullPagePhotoPosY ?? 50,
             fullPagePhotoScale: effectiveCfg.fullPagePhotoScale ?? 1,
           },
-      5
+      4
     );
   };
 
@@ -1140,7 +1138,7 @@ export default function GreetingEditor() {
     const target = idx + dir;
     if (target < 0 || target >= next.length) return;
     [next[idx], next[target]] = [next[target], next[idx]];
-    updateDraft({ media: next.map((m, i) => ({ ...m, sortOrder: i })) }, { step: 5 });
+    updateDraft({ media: next.map((m, i) => ({ ...m, sortOrder: i })) }, { step: 4 });
   };
 
   const toggleSticker = (label) => {
@@ -1162,42 +1160,30 @@ export default function GreetingEditor() {
   const addChapter = () => {
     if (!newChapter.title.trim() || !newChapter.note.trim()) return;
     const next = [...chapters, { ...newChapter }];
-    updateDraft({ chaptersJson: JSON.stringify(next) }, { step: 4 });
+    updateDraft({ chaptersJson: JSON.stringify(next) }, { step: 2 });
     setNewChapter({ title: '', date: '', note: '' });
   };
 
   const removeChapter = (idx) => {
     const next = chapters.filter((_, i) => i !== idx);
-    updateDraft({ chaptersJson: JSON.stringify(next) }, { step: 4 });
-  };
-
-  const applyTimeCapsulePreset = (type) => {
-    const now = new Date();
-    let target = new Date(now);
-    if (type === 'midnight') {
-      target.setDate(now.getDate() + 1);
-      target.setHours(0, 0, 0, 0);
-    } else if (type === 'month') {
-      target.setMonth(now.getMonth() + 1);
-    } else if (type === 'year') {
-      target.setFullYear(now.getFullYear() + 1);
-    }
-    const localIso = new Date(target.getTime() - target.getTimezoneOffset() * 60000)
-      .toISOString()
-      .slice(0, 16);
-    updateDraft({ scheduledAt: localIso }, { step: 7 });
-    setStatusNote(`Scheduled Time-Capsule unlock for ${target.toLocaleString()}.`);
+    updateDraft({ chaptersJson: JSON.stringify(next) }, { step: 2 });
   };
 
   const saveAndPublish = async (asDraftOnly = false) => {
     if (!draft.occasionName?.trim() || !draft.recipientName.trim() || !draft.senderName.trim()) {
-      setStep(3);
-      setErrorMsg('Please enter Occasion, Recipient Name, and Your Name (Step 3) before publishing.');
+      setStep(2);
+      setErrorMsg('Please enter Occasion, Recipient Name, and Your Name (Step 2) before publishing.');
       return;
     }
     if (!draft.message.trim()) {
-      setStep(4);
-      setErrorMsg('Please write or AI-generate a greeting message (Step 4) before publishing.');
+      setStep(2);
+      setErrorMsg('Please write or AI-generate a greeting message (Step 2) before publishing.');
+      return;
+    }
+    const timingNow = computeTimingSummary(draft, new Date());
+    if (timingNow.invalidCloseBeforeOpen) {
+      setStep(2);
+      setErrorMsg('Close Date & Time must be after Link Opening Date & Time (Step 2).');
       return;
     }
     setPublishing(true);
@@ -1242,7 +1228,7 @@ export default function GreetingEditor() {
         ? await wishoraApi.updateGreeting(draft.id, payload)
         : await wishoraApi.createGreeting(payload);
 
-      updateDraft({ id: saved.id }, { step: 7 });
+      updateDraft({ id: saved.id }, { step: 5 });
 
       if (asDraftOnly) {
         setDraftSaved(true);
@@ -1261,23 +1247,11 @@ export default function GreetingEditor() {
         pollJob(job.jobUuid);
       }
 
-      const resolveExpiresAt = () => {
-        if (expiryPreset === '5m') return new Date(Date.now() + 5 * 60_000).toISOString();
-        if (expiryPreset === '1h') return new Date(Date.now() + 60 * 60_000).toISOString();
-        if (expiryPreset === '1d') return new Date(Date.now() + 86_400_000).toISOString();
-        if (expiryPreset === '7d') return new Date(Date.now() + 7 * 86_400_000).toISOString();
-        if (expiryPreset === '30d') return new Date(Date.now() + 30 * 86_400_000).toISOString();
-        if (expiryPreset === 'custom' && expiresDays) {
-          return new Date(Date.now() + Number(expiresDays) * 86_400_000).toISOString();
-        }
-        return null;
-      };
-      const expiresAt = resolveExpiresAt();
-
       const published = await wishoraApi.publishGreeting(saved.id, {
         isPublic: true,
         password: linkPassword || null,
-        expiresAt,
+        expiresAt: timingNow.expiresAt ? timingNow.expiresAt.toISOString() : null,
+        expireAfterOpenMinutes: timingNow.expireAfterOpenMinutes || null,
         customSlug: customSlug.trim() || null,
       });
       setPublishedGreeting(published);
@@ -1329,10 +1303,6 @@ export default function GreetingEditor() {
     themeConfigJson: effectiveThemeConfigJson,
   };
   const activePreviewCfg = parseThemeConfig(effectiveThemeConfigJson);
-  const mobileStepThemes =
-    mobileThemeScope === 'general'
-      ? (getGeneralThemes(allThemes).length > 0 ? getGeneralThemes(allThemes) : occasionThemes)
-      : (allThemes.length > 0 ? allThemes : occasionThemes);
 
   const handleMobileBubbleClick = (targetId) => {
     if (targetId === step) return;
@@ -1344,90 +1314,13 @@ export default function GreetingEditor() {
   };
 
   return (
-    <div className={step < 7 ? 'space-y-4 md:space-y-0 pb-28 md:pb-0' : 'space-y-4 md:space-y-6 pb-28 md:pb-0'}>
-      {/* Step 7 Full-Width Desktop Header & Stepper */}
-      {step === 7 && (
-        <>
-          <div className="hidden md:flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-500">
-                Advanced Theme &amp; Greeting Studio
-              </p>
-              <h1 className="mt-1 font-serif text-3xl font-bold sm:text-4xl">
-                Design &amp; Personalise Your Experience
-              </h1>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-500 dark:text-emerald-300">
-                <Check className="h-2.5 w-2.5" /> {draft.id && draftSaved ? 'Cloud Saved' : 'Auto-Saved Locally'}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-amber-400" /> Current Step
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" /> Changed
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Lock className="h-3 w-3" /> Complete Step {maxUnlockedStep} to unlock
-              </span>
-            </div>
-          </div>
-
-          <div className="hidden md:grid md:grid-cols-4 lg:grid-cols-7 gap-2">
-            {STEPS.map((s) => {
-              const Icon = s.icon;
-              const active = step === s.id;
-              const changed = Boolean(draft.changedSteps?.[s.id]);
-              const locked = s.id > maxUnlockedStep;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => goToStep(s.id)}
-                  title={
-                    locked
-                      ? `Complete Step ${maxUnlockedStep} first`
-                      : changed
-                      ? `Step ${s.id}: Customized`
-                      : `Step ${s.id}: Unchanged defaults`
-                  }
-                  className={`flex shrink-0 min-w-[144px] sm:min-w-0 snap-start items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
-                    active
-                      ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
-                      : changed
-                      ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
-                      : locked
-                      ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/40 dark:bg-white/[0.015] text-slate-400 opacity-55 cursor-not-allowed'
-                      : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
-                  }`}
-                >
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/10 dark:bg-white/10">
-                    {locked ? (
-                      <Lock className="h-3.5 w-3.5" />
-                    ) : changed ? (
-                      <Check className="h-3.5 w-3.5" />
-                    ) : (
-                      <Icon className="h-3.5 w-3.5" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wider opacity-70">Step {s.id}</p>
-                    <p className="truncate text-[11px] font-semibold">{s.label}</p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-
+    <div className="space-y-4 md:space-y-0 pb-28 md:pb-0">
       {/* Mobile Compact Header */}
       <div className="md:hidden flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-md">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
-              Step {step} / 7
+              Step {step} / 5
             </span>
             <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">
               {draft.themeName || 'General Theme'}
@@ -1437,157 +1330,123 @@ export default function GreetingEditor() {
             {STEPS[step - 1]?.label}
           </h1>
         </div>
-        {step < 7 && (
-          <button
-            type="button"
-            onClick={() => setMobilePreviewOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-xs font-bold text-amber-600 dark:text-amber-300"
-          >
-            <Eye className="h-3.5 w-3.5" /> Preview
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setMobilePreviewOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-xs font-bold text-amber-600 dark:text-amber-300"
+        >
+          <Eye className="h-3.5 w-3.5" /> Preview
+        </button>
       </div>
 
-      {step === 7 && errorMsg && (
-        <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-500 dark:text-rose-300">
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Split Workspace: Scrollable Left Controls + Fixed Right Live Stage (Desktop Steps 1-6) */}
-      <div
-        className={
-          step === 7
-            ? 'space-y-6'
-            : 'grid gap-4 lg:gap-6 md:grid-cols-12 items-start wishora-studio-workspace'
-        }
-      >
-        <div
-          className={
-            step === 7
-              ? 'glass-panel rounded-3xl p-4 sm:p-7 lg:p-8'
-              : 'md:col-span-6 flex flex-col min-h-0 wishora-studio-col'
-          }
-        >
-          {step < 7 && (
-            <div className="hidden md:flex flex-col shrink-0 pb-2.5 gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-500 shrink-0">
-                    Studio
-                  </span>
-                  <h1 className="truncate font-serif text-lg xl:text-xl font-bold">
-                    Design &amp; Personalise Your Experience
-                  </h1>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-500 dark:text-emerald-300">
-                    <Check className="h-2.5 w-2.5" /> {draft.id && draftSaved ? 'Saved' : 'Auto-Saved'}
-                  </span>
-                  <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/15 bg-white/50 dark:bg-white/[0.04] p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => toggleStudioMode('simple')}
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
-                        studioMode === 'simple'
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'text-slate-500 dark:text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      Quick
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleStudioMode('pro')}
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
-                        studioMode === 'pro'
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'text-slate-500 dark:text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      Pro
-                    </button>
-                  </div>
-                </div>
+      {/* Split Workspace: Scrollable Left Controls + Fixed Right Live Stage (Desktop Steps 1-5) */}
+      <div className="grid gap-4 lg:gap-6 md:grid-cols-12 items-start wishora-studio-workspace">
+        <div className="md:col-span-6 flex flex-col min-h-0 wishora-studio-col">
+          <div className="hidden md:flex flex-col shrink-0 pb-2.5 gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-500 shrink-0">
+                  Studio
+                </span>
+                <h1 className="truncate font-serif text-lg xl:text-xl font-bold">
+                  Design &amp; Personalise Your Experience
+                </h1>
               </div>
-
-              <div className="grid grid-cols-7 gap-1 xl:gap-1.5">
-                {STEPS.map((s) => {
-                  const Icon = s.icon;
-                  const active = step === s.id;
-                  const changed = Boolean(draft.changedSteps?.[s.id]);
-                  const locked = s.id > maxUnlockedStep;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => goToStep(s.id)}
-                      title={
-                        locked
-                          ? `Step ${s.id}: ${s.label} — Complete Step ${maxUnlockedStep} first`
-                          : changed
-                          ? `Step ${s.id}: ${s.label} (Customized)`
-                          : `Step ${s.id}: ${s.label}`
-                      }
-                      className={`flex flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition ${
-                        active
-                          ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
-                          : changed
-                          ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
-                          : locked
-                          ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/40 dark:bg-white/[0.015] text-slate-400 opacity-55 cursor-not-allowed'
-                          : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1">
-                        {locked ? (
-                          <Lock className="h-3 w-3 shrink-0" />
-                        ) : changed ? (
-                          <Check className="h-3 w-3 shrink-0" />
-                        ) : (
-                          <Icon className="h-3 w-3 shrink-0" />
-                        )}
-                        <span className="text-[10px] font-bold opacity-85">{s.id}</span>
-                      </div>
-                      <span className="hidden lg:block w-full truncate text-[10px] font-semibold leading-tight mt-0.5">
-                        {s.shortLabel}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-500 dark:text-emerald-300">
+                  <Check className="h-2.5 w-2.5" /> {draft.id && draftSaved ? 'Saved' : 'Auto-Saved'}
+                </span>
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/15 bg-white/50 dark:bg-white/[0.04] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleStudioMode('simple')}
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                      studioMode === 'simple'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-500 dark:text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Quick
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleStudioMode('pro')}
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                      studioMode === 'pro'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-500 dark:text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Pro
+                  </button>
+                </div>
               </div>
             </div>
-          )}
 
-          {step < 7 && errorMsg && (
+            <div className="grid grid-cols-5 gap-1.5">
+              {STEPS.map((s) => {
+                const Icon = s.icon;
+                const active = step === s.id;
+                const changed = Boolean(draft.changedSteps?.[s.id]);
+                const locked = s.id > maxUnlockedStep;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => goToStep(s.id)}
+                    title={
+                      locked
+                        ? `Step ${s.id}: ${s.label} — Complete Step ${maxUnlockedStep} first`
+                        : changed
+                        ? `Step ${s.id}: ${s.label} (Customized)`
+                        : `Step ${s.id}: ${s.label}`
+                    }
+                    className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-1.5 text-center transition ${
+                      active
+                        ? 'border-amber-400 bg-amber-400/15 text-amber-500 dark:text-amber-300 shadow-glow'
+                        : changed
+                        ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
+                        : locked
+                        ? 'border-slate-200/60 dark:border-white/5 bg-slate-100/40 dark:bg-white/[0.015] text-slate-400 opacity-55 cursor-not-allowed'
+                        : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1">
+                      {locked ? (
+                        <Lock className="h-3 w-3 shrink-0" />
+                      ) : changed ? (
+                        <Check className="h-3 w-3 shrink-0" />
+                      ) : (
+                        <Icon className="h-3 w-3 shrink-0" />
+                      )}
+                      <span className="text-[10px] font-bold opacity-85">{s.id}</span>
+                    </div>
+                    <span className="hidden sm:block w-full truncate text-[10px] font-semibold leading-tight mt-0.5">
+                      {s.shortLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {errorMsg && (
             <div className="mb-2.5 shrink-0 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-500 dark:text-rose-300">
               {errorMsg}
             </div>
           )}
 
           <div
-            ref={step < 7 ? leftPanelScrollRef : undefined}
-            className={
-              step === 7
-                ? ''
-                : 'glass-panel rounded-3xl p-4 sm:p-5 lg:p-6 md:flex-1 md:min-h-0 md:overflow-y-auto studio-scrollbar'
-            }
+            ref={leftPanelScrollRef}
+            className="glass-panel rounded-3xl p-4 sm:p-5 lg:p-6 md:flex-1 md:min-h-0 md:overflow-y-auto studio-scrollbar"
           >
           {step === 1 && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-serif text-2xl font-bold">
-                    <span className="hidden md:inline">Select Occasion & Signature Theme</span>
-                    <span className="md:hidden">Choose a General Theme</span>
-                  </h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    <span className="hidden md:inline">
-                      Every occasion unlocks completely different 3D themes, motifs, and layouts.
-                    </span>
-                    <span className="md:hidden">
-                      Tap any theme below to jump straight to Step 2 and customise it.
-                    </span>
+                  <h2 className="font-serif text-2xl font-bold">Choose a Celebration Template</h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                    Drag templates left or right in either direction. Works generally for every celebration — you can customize colors &amp; 3D style next.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1644,225 +1503,60 @@ export default function GreetingEditor() {
                 </div>
               </div>
 
-              {/* Mobile Step 1: General Themes (no 24-occasion clutter) */}
-              <div className="md:hidden space-y-4">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMobileThemeScope('general')}
-                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                      mobileThemeScope === 'general'
-                        ? 'bg-amber-400 text-slate-950 shadow-sm'
-                        : 'border border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    ✨ General Themes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMobileThemeScope('all')}
-                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                      mobileThemeScope === 'all'
-                        ? 'bg-amber-400 text-slate-950 shadow-sm'
-                        : 'border border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    All Themes ({allThemes.length || occasionThemes.length})
-                  </button>
-                </div>
-
-                <div className="grid gap-3">
-                  {mobileStepThemes.map((t) => {
-                    const cfg = parseThemeConfig(t.configJson);
-                    const light = isLightColor(cfg.bg);
-                    const selected = Number(draft.themeId) === Number(t.id);
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => handleSelectThemeInStudio(t)}
-                        className={`relative overflow-hidden rounded-2xl border p-4 text-left transition active:scale-[0.99] ${
-                          selected
-                            ? 'border-amber-400 ring-2 ring-amber-400/60 shadow-glow'
-                            : 'border-white/15 hover:border-amber-400/60'
-                        }`}
-                        style={{
-                          background: cfg.bgGradient || cfg.bg,
-                          color: light ? '#0f172a' : '#f8fafc',
-                        }}
-                      >
-                        <OccasionMotifOverlay cfg={cfg} compact />
-                        <div className="relative z-10 pr-12">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase border"
-                              style={{ borderColor: `${cfg.accent}66`, color: cfg.accent }}
-                            >
-                              {mobileThemeScope === 'general' ? 'General' : t.experienceType}
-                            </span>
-                            {selected && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-slate-950">
-                                <Check className="h-3 w-3" /> Selected
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="mt-2 text-lg font-bold" style={{ fontFamily: cfg.font }}>
-                            {t.name}
-                          </h3>
-                          <p className="mt-1 text-[11px] opacity-80 line-clamp-2 font-sans">
-                            {t.description}
-                          </p>
-                          <div className="mt-2.5 flex items-center justify-between gap-2 text-[10px] font-sans">
-                            <div className="flex flex-wrap gap-1 opacity-90">
-                              <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">3D: {cfg.scene3d}</span>
-                              <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">{cfg.cardStyle}</span>
-                            </div>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-slate-950">
-                              Step 2 <ArrowRight className="h-3 w-3" />
-                            </span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Desktop Occasion Pills + Occasion Themes (PC untouched) */}
-              <div className="hidden md:block space-y-6">
-              {/* Occasion Pills */}
-              <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                  1. Celebration Occasion ({occasions.length} Available)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {occasions.map((occ) => (
-                    <button
-                      key={occ.id}
-                      type="button"
-                      onClick={() => handleSelectOccasionInStudio(occ)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                        Number(draft.occasionId) === Number(occ.id)
-                          ? 'bg-amber-400 text-slate-950 shadow-sm'
-                          : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
-                      }`}
-                    >
-                      {occ.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Occasion-specific Unique Themes */}
-              <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                  2. Unique Themes for {draft.occasionName} ({occasionThemes.length})
-                </label>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {occasionThemes.map((t) => {
-                    const cfg = parseThemeConfig(t.configJson);
-                    const light = isLightColor(cfg.bg);
-                    const selected = Number(draft.themeId) === Number(t.id);
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => handleSelectThemeInStudio(t)}
-                        className={`relative overflow-hidden rounded-2xl border p-4 text-left transition ${
-                          selected
-                            ? 'border-amber-400 ring-2 ring-amber-400/60 shadow-glow'
-                            : 'border-white/15 hover:border-amber-400/60'
-                        }`}
-                        style={{
-                          background: cfg.bgGradient || cfg.bg,
-                          color: light ? '#0f172a' : '#f8fafc',
-                        }}
-                      >
-                        <OccasionMotifOverlay cfg={cfg} compact />
-                        <div className="relative z-10 pr-12">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase border"
-                              style={{ borderColor: `${cfg.accent}66`, color: cfg.accent }}
-                            >
-                              {t.experienceType}
-                            </span>
-                            {selected && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-slate-950">
-                                <Check className="h-3 w-3" /> Active
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="mt-2 text-lg font-bold" style={{ fontFamily: cfg.font }}>
-                            {t.name}
-                          </h3>
-                          <p className="mt-1 text-[11px] opacity-80 line-clamp-2 font-sans">
-                            {t.description}
-                          </p>
-                          <div className="mt-2.5 flex flex-wrap gap-1 text-[10px] opacity-90 font-sans">
-                            <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">3D: {cfg.scene3d}</span>
-                            <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">{cfg.cardStyle}</span>
-                            <span className="rounded bg-black/25 px-1.5 py-0.5 text-white">{cfg.layout}</span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              </div>
+              <TemplateCoverflowCarousel
+                themes={allThemes.length > 0 ? allThemes : occasionThemes}
+                occasions={occasions}
+                selectedThemeId={draft.themeId}
+                onSelectTheme={handleSelectThemeInStudio}
+              />
             </div>
           )}
 
           {step === 2 && (
-            <ThemeDesignerPanel
-              baseConfigJson={draft.themeConfigJson}
-              customConfigJson={draft.customThemeConfigJson}
-              onChangeCustomConfig={(json) => updateDraft({ customThemeConfigJson: json }, { step: 2 })}
-              easyMode={studioMode === 'simple'}
-              onReset={() => {
-                updateDraft({ customThemeConfigJson: '' });
-                markStepChanged(2, false);
-                setStatusNote('Reset visual styling back to the selected theme defaults.');
-              }}
-            />
-          )}
-
-          {step === 3 && (
             <div className="space-y-6">
-              <div>
-                <h2 className="font-serif text-2xl font-bold">Who is this surprise for?</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Occasion: <strong className="text-amber-400">{draft.occasionName || 'Not set'}</strong> • Theme:{' '}
-                  <strong className="text-amber-400">{draft.themeName}</strong>
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold">Occasion Details, Message &amp; Link Timing</h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                    Template: <strong className="text-amber-400">{draft.themeName || 'Custom'}</strong> • Personalise who it&apos;s for and when the link opens or closes.
+                  </p>
+                </div>
+                <select
+                  value={draft.tone}
+                  onChange={(e) => updateDraft({ tone: e.target.value }, { step: 2 })}
+                  className="rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold"
+                >
+                  {TONES.map((t) => (
+                    <option key={t} value={t}>Tone: {t}</option>
+                  ))}
+                </select>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-              <label
-                    htmlFor="step3-occasion-input"
+                  <label
+                    htmlFor="step2-occasion-input"
                     className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5"
                   >
-                    Occasion *
+                    Occasion Name *
                   </label>
                   <div className="relative">
                     <input
-                      id="step3-occasion-input"
-                      ref={step3OccasionInputRef}
-                      list="step3-occasion-options"
+                      id="step2-occasion-input"
+                      ref={step2OccasionInputRef}
+                      list="step2-occasion-options"
                       value={draft.occasionName}
-                      onChange={(e) => handleStep3OccasionChange(e.target.value)}
-                      placeholder="e.g., Birthday, Anniversary, Housewarming, Graduation"
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 pr-10 text-sm focus:border-amber-400 focus:outline-none"
+                      onChange={(e) => handleOccasionInputChange(e.target.value)}
+                      placeholder="e.g., Birthday, Anniversary, Housewarming, Graduation, Farewell"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-2.5 pr-10 text-sm focus:border-amber-400 focus:outline-none"
                     />
                     {draft.occasionName && (
                       <button
                         type="button"
                         aria-label="Clear occasion"
                         onClick={() => {
-                          handleStep3OccasionChange('');
-                          step3OccasionInputRef.current?.focus();
+                          handleOccasionInputChange('');
+                          step2OccasionInputRef.current?.focus();
                         }}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
                       >
@@ -1870,7 +1564,7 @@ export default function GreetingEditor() {
                       </button>
                     )}
                   </div>
-                  <datalist id="step3-occasion-options">
+                  <datalist id="step2-occasion-options">
                     {occasions.map((occ) => (
                       <option key={occ.id} value={occ.name} />
                     ))}
@@ -1878,43 +1572,43 @@ export default function GreetingEditor() {
                 </div>
 
                 <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     Recipient Name *
                   </label>
                   <input
                     value={draft.recipientName}
-                    onChange={(e) => updateDraft({ recipientName: e.target.value }, { step: 3 })}
+                    onChange={(e) => updateDraft({ recipientName: e.target.value }, { step: 2 })}
                     placeholder="e.g., Rahul, Amma, Ananya"
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm focus:border-amber-400 focus:outline-none"
                   />
                 </div>
 
                 <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     Your Name (Sender) *
                   </label>
                   <input
                     value={draft.senderName}
-                    onChange={(e) => updateDraft({ senderName: e.target.value }, { step: 3 })}
+                    onChange={(e) => updateDraft({ senderName: e.target.value }, { step: 2 })}
                     placeholder="e.g., Aarav"
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm focus:border-amber-400 focus:outline-none"
                   />
                 </div>
 
                 <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     Relationship
                   </label>
                   <input
                     value={draft.relationship}
-                    onChange={(e) => updateDraft({ relationship: e.target.value }, { step: 3 })}
+                    onChange={(e) => updateDraft({ relationship: e.target.value }, { step: 2 })}
                     placeholder="Best Friend, Mother, Partner, Colleague"
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm focus:border-amber-400 focus:outline-none"
                   />
                 </div>
 
                 <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     Language
                   </label>
                   <select
@@ -1924,9 +1618,9 @@ export default function GreetingEditor() {
                       updateDraft({
                         language: nextLang,
                         voiceId: switchLanguageKeepGender(draft.voiceId, nextLang),
-                      }, { step: 3 });
+                      }, { step: 2 });
                     }}
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm focus:border-amber-400 focus:outline-none"
                   >
                     {LANGUAGES.map((lang) => (
                       <option key={lang} value={lang}>{lang}</option>
@@ -1936,251 +1630,357 @@ export default function GreetingEditor() {
               </div>
 
               <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Emotion Goal
                 </label>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                   {EMOTION_OPTIONS.map((em) => (
                     <button
                       key={em.id}
                       type="button"
-                      onClick={() => updateDraft({ emotion: em.id }, { step: 3 })}
-                      className={`rounded-2xl border p-3 text-left transition ${
+                      onClick={() => updateDraft({ emotion: em.id }, { step: 2 })}
+                      className={`rounded-2xl border p-2.5 text-left transition ${
                         draft.emotion === em.id
                           ? 'border-amber-400 bg-amber-400/15'
                           : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
                       }`}
                     >
-                      <div className="text-xl">{em.emoji}</div>
+                      <div className="text-lg">{em.emoji}</div>
                       <div className="mt-1 text-[11px] font-semibold leading-tight">{em.label}</div>
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Celebration Sticker Badges (Collapsible in Quick Mode) */}
-              <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowStep3Badges((v) => !v)}
-                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
-                >
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                      Optional: Hero Sticker Badges ({stickers.length} added)
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Add playful badges like &ldquo;Happy 25th!&rdquo; or &ldquo;Best Ever&rdquo; above the title
-                    </p>
+              {/* Message Writer */}
+              <div className="space-y-3 border-t border-slate-200 dark:border-white/10 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Your Greeting Message *
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={aiLoading}
+                      onClick={() => handleAiMessage('generate')}
+                      className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 px-3 py-1.5 text-[11px] font-semibold text-white shadow-glow disabled:opacity-60"
+                    >
+                      {aiLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
+                      Generate AI Wish
+                    </button>
+                    <button
+                      type="button"
+                      disabled={aiLoading || !draft.message}
+                      onClick={() => handleAiMessage('rewrite')}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 px-2.5 py-1.5 text-[11px] font-semibold hover:bg-white/10 disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3 w-3" /> Rewrite
+                    </button>
+                    <button
+                      type="button"
+                      disabled={aiLoading || !draft.message}
+                      onClick={() => handleAiMessage('translate')}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 px-2.5 py-1.5 text-[11px] font-semibold hover:bg-white/10 disabled:opacity-50"
+                    >
+                      <Languages className="h-3 w-3" /> {draft.language}
+                    </button>
                   </div>
-                  <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-amber-400 transition-transform ${
-                      showStep3Badges || stickers.length > 0 ? 'rotate-180' : ''
-                    }`}
+                </div>
+
+                <div className="space-y-1.5">
+                  <textarea
+                    rows={4}
+                    value={draft.message}
+                    onChange={(e) => updateDraft({ message: e.target.value }, { step: 2 })}
+                    placeholder={`Write a memorable ${draft.occasionName || 'celebration'} message for ${draft.recipientName || 'them'}...`}
+                    className="w-full rounded-2xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 p-3.5 text-sm leading-relaxed focus:border-amber-400 focus:outline-none"
                   />
-                </button>
-                {(showStep3Badges || stickers.length > 0) && (
-                  <div className="space-y-3 border-t border-slate-200 dark:border-white/10 p-4">
-                    <div className="flex flex-wrap gap-1.5">
-                      {STICKER_PRESETS.map((st) => {
-                        const active = stickers.includes(st);
-                        return (
-                          <button
-                            key={st}
-                            type="button"
-                            onClick={() => toggleSticker(st)}
-                            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                              active
-                                ? 'bg-amber-400 text-slate-950'
-                                : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
-                            }`}
-                          >
-                            {active ? '✓ ' : '+ '}
-                            {st}
-                          </button>
-                        );
-                      })}
+                  {(() => {
+                    const words = draft.message.trim() ? draft.message.trim().split(/\s+/).length : 0;
+                    const readSec = Math.max(5, Math.round(words / 2.4));
+                    return (
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                        <span>{words} words • {draft.message.length} chars</span>
+                        {words > 0 && <span>~{readSec}s narration read time</span>}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    Optional Secret P.S. Message (Recipient taps to unlock)
+                  </label>
+                  <input
+                    value={draft.secretMessage}
+                    onChange={(e) => updateDraft({ secretMessage: e.target.value }, { step: 2 })}
+                    placeholder="e.g., Check your bag for a handwritten letter tonight!"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-2 text-sm focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                {/* Collapsible Memory Chapters */}
+                <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowStep4Chapters((v) => !v)}
+                    className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left"
+                  >
+                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-500">
+                      <BookOpen className="h-3.5 w-3.5" /> Optional: Memory Chapters ({chapters.length})
                     </div>
-                    <div className="flex gap-2">
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-amber-400 transition-transform ${
+                        showStep4Chapters || chapters.length > 0 ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  {(showStep4Chapters || chapters.length > 0) && (
+                    <div className="space-y-3 border-t border-slate-200 dark:border-white/10 p-4">
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <input
+                          value={newChapter.title}
+                          onChange={(e) => setNewChapter({ ...newChapter, title: e.target.value })}
+                          placeholder="Chapter title (e.g., First Roadtrip)"
+                          className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                        />
+                        <input
+                          value={newChapter.date}
+                          onChange={(e) => setNewChapter({ ...newChapter, date: e.target.value })}
+                          placeholder="Year / Date (e.g., 2022)"
+                          className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={addChapter}
+                          className="inline-flex items-center justify-center gap-1 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add Chapter
+                        </button>
+                      </div>
                       <input
-                        value={customSticker}
-                        onChange={(e) => setCustomSticker(e.target.value)}
-                        placeholder="Add custom badge (e.g., Happy 25th!)"
-                        className="flex-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                        value={newChapter.note}
+                        onChange={(e) => setNewChapter({ ...newChapter, note: e.target.value })}
+                        placeholder="Short memory story for this chapter..."
+                        className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
                       />
+
+                      {chapters.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          {chapters.map((ch, idx) => (
+                            <div key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-xs">
+                              <div>
+                                <span className="font-semibold text-amber-400">{ch.date ? `${ch.date} • ` : ''}</span>
+                                <span className="font-semibold">{ch.title}:</span>{' '}
+                                <span className="opacity-80">{ch.note}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => removeChapter(idx)}
+                                className="text-rose-400 hover:text-rose-300"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Real-Time Open, Close Duration & Post-Open Expiry */}
+              <LinkTimingPanel draft={draft} updateDraft={updateDraft} stepNumber={2} />
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-6">
+              <ThemeDesignerPanel
+                baseConfigJson={draft.themeConfigJson}
+                customConfigJson={draft.customThemeConfigJson}
+                onChangeCustomConfig={(json) => updateDraft({ customThemeConfigJson: json }, { step: 3 })}
+                easyMode={studioMode === 'simple'}
+                onReset={() => {
+                  updateDraft({ customThemeConfigJson: '' });
+                  markStepChanged(3, false);
+                  setStatusNote('Reset visual styling back to the selected template defaults.');
+                }}
+              />
+
+              {/* Experience Mode & Surprise Opening Ritual */}
+              <div className="space-y-4 border-t border-slate-200 dark:border-white/10 pt-5">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-amber-500 mb-2">
+                    Experience Mode
+                  </label>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {[
+                      { id: 'CLASSIC', title: 'Classic', desc: 'Opens directly into card, music & photo gallery.' },
+                      { id: 'INTERACTIVE', title: 'Interactive', desc: 'Surprise reveal ritual, 3D scene & secret note.' },
+                      { id: 'CINEMATIC', title: 'Cinematic AI', desc: 'Voice narration + downloadable MP4 video render.' },
+                    ].map((exp) => (
                       <button
+                        key={exp.id}
                         type="button"
-                        onClick={addCustomSticker}
-                        className="inline-flex items-center gap-1 rounded-xl bg-slate-900 dark:bg-white px-3 py-2 text-xs font-semibold text-white dark:text-slate-950"
+                        onClick={() => updateDraft({ experienceType: exp.id }, { step: 3 })}
+                        className={`rounded-2xl border p-3.5 text-left transition ${
+                          draft.experienceType === exp.id
+                            ? 'border-amber-400 bg-amber-400/15 shadow-glow'
+                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                        }`}
                       >
-                        <Plus className="h-3.5 w-3.5" /> Add Badge
+                        <p className="font-semibold text-sm">{exp.title}</p>
+                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{exp.desc}</p>
                       </button>
+                    ))}
+                  </div>
+                </div>
+
+                {draft.experienceType === 'CINEMATIC' && (
+                  <div className="grid gap-3 sm:grid-cols-3 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Resolution</label>
+                      <select
+                        value={draft.videoResolution}
+                        onChange={(e) => updateDraft({ videoResolution: e.target.value }, { step: 3 })}
+                        className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
+                      >
+                        <option value="720p">720p HD</option>
+                        <option value="1080p">1080p Full HD</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Format</label>
+                      <select
+                        value={draft.videoAspectRatio}
+                        onChange={(e) => updateDraft({ videoAspectRatio: e.target.value }, { step: 3 })}
+                        className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
+                      >
+                        <option value="16:9">Landscape (16:9)</option>
+                        <option value="9:16">Vertical / Story (9:16)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Duration (sec)</label>
+                      <select
+                        value={draft.durationSeconds}
+                        onChange={(e) => updateDraft({ durationSeconds: Number(e.target.value) }, { step: 3 })}
+                        className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
+                      >
+                        <option value={15}>15 seconds</option>
+                        <option value={30}>30 seconds</option>
+                        <option value={45}>45 seconds</option>
+                      </select>
                     </div>
                   </div>
                 )}
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                    Surprise Opening Ritual (9 Interactive Animations)
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {REVEAL_TYPES.map((rev) => {
+                      const RevIcon = REVEAL_ICON_MAP[rev.id] || Sparkles;
+                      const active = draft.surpriseRevealType === rev.id;
+                      return (
+                        <button
+                          key={rev.id}
+                          type="button"
+                          onClick={() => updateDraft({ surpriseRevealType: rev.id }, { step: 3 })}
+                          className={`rounded-2xl border p-3 text-left transition ${
+                            active
+                              ? 'border-amber-400 bg-amber-400/15'
+                              : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-amber-400'}`}>
+                              <RevIcon className="h-3.5 w-3.5" />
+                            </span>
+                            <p className="text-xs font-semibold leading-tight">{rev.label}</p>
+                          </div>
+                          <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{rev.desc}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Celebration Sticker Badges (Collapsible) */}
+                <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowStep3Badges((v) => !v)}
+                    className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+                  >
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        Optional: Hero Sticker Badges ({stickers.length} added)
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Add playful badges like &ldquo;Happy 25th!&rdquo; or &ldquo;Best Ever&rdquo; above the title
+                      </p>
+                    </div>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-amber-400 transition-transform ${
+                        showStep3Badges || stickers.length > 0 ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  {(showStep3Badges || stickers.length > 0) && (
+                    <div className="space-y-3 border-t border-slate-200 dark:border-white/10 p-4">
+                      <div className="flex flex-wrap gap-1.5">
+                        {STICKER_PRESETS.map((st) => {
+                          const active = stickers.includes(st);
+                          return (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={() => toggleSticker(st)}
+                              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                                active
+                                  ? 'bg-amber-400 text-slate-950'
+                                  : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
+                              }`}
+                            >
+                              {active ? '✓ ' : '+ '}
+                              {st}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          value={customSticker}
+                          onChange={(e) => setCustomSticker(e.target.value)}
+                          placeholder="Add custom badge (e.g., Happy 25th!)"
+                          className="flex-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={addCustomSticker}
+                          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 dark:bg-white px-3 py-2 text-xs font-semibold text-white dark:text-slate-950"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add Badge
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
 
           {step === 4 && (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-serif text-2xl font-bold">Craft Message & Story Chapters</h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    Write your message or use Wishora AI, plus build interactive memory chapters.
-                  </p>
-                </div>
-                <select
-                  value={draft.tone}
-                  onChange={(e) => updateDraft({ tone: e.target.value }, { step: 4 })}
-                  className="rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold"
-                >
-                  {TONES.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={aiLoading}
-                  onClick={() => handleAiMessage('generate')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-glow disabled:opacity-60"
-                >
-                  {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
-                  Generate with AI
-                </button>
-                <button
-                  type="button"
-                  disabled={aiLoading || !draft.message}
-                  onClick={() => handleAiMessage('rewrite')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-50"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" /> Rewrite Tone
-                </button>
-                <button
-                  type="button"
-                  disabled={aiLoading || !draft.message}
-                  onClick={() => handleAiMessage('translate')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-50"
-                >
-                  <Languages className="h-3.5 w-3.5" /> Translate to {draft.language}
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                <textarea
-                  rows={5}
-                  value={draft.message}
-                  onChange={(e) => updateDraft({ message: e.target.value }, { step: 4 })}
-                  placeholder={`Write a memorable ${draft.occasionName} message for ${draft.recipientName || 'them'}...`}
-                  className="w-full rounded-2xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 p-4 text-sm leading-relaxed focus:border-amber-400 focus:outline-none"
-                />
-                {(() => {
-                  const words = draft.message.trim() ? draft.message.trim().split(/\s+/).length : 0;
-                  const readSec = Math.max(5, Math.round(words / 2.4));
-                  return (
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
-                      <span>{words} words • {draft.message.length} chars</span>
-                      {words > 0 && <span>~{readSec}s narration read time</span>}
-                    </div>
-                  );
-                })()}
-              </div>
-
-              <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Optional Secret P.S. Message (Recipient taps to unlock)
-                </label>
-                <input
-                  value={draft.secretMessage}
-                  onChange={(e) => updateDraft({ secretMessage: e.target.value }, { step: 4 })}
-                  placeholder="e.g., Check your bag for a handwritten letter tonight!"
-                  className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm focus:border-amber-400 focus:outline-none"
-                />
-              </div>
-
-              {/* Interactive Story Chapters (Collapsible Optional Drawer) */}
-              <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowStep4Chapters((v) => !v)}
-                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
-                >
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-500">
-                    <BookOpen className="h-3.5 w-3.5" /> Optional: Memory Timeline Chapters ({chapters.length})
-                  </div>
-                  <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-amber-400 transition-transform ${
-                      showStep4Chapters || chapters.length > 0 ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-                {(showStep4Chapters || chapters.length > 0) && (
-                  <div className="space-y-3 border-t border-slate-200 dark:border-white/10 p-4">
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      <input
-                        value={newChapter.title}
-                        onChange={(e) => setNewChapter({ ...newChapter, title: e.target.value })}
-                        placeholder="Chapter title (e.g., First Roadtrip)"
-                        className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                      />
-                      <input
-                        value={newChapter.date}
-                        onChange={(e) => setNewChapter({ ...newChapter, date: e.target.value })}
-                        placeholder="Year / Date (e.g., 2022)"
-                        className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={addChapter}
-                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add Chapter
-                      </button>
-                    </div>
-                    <input
-                      value={newChapter.note}
-                      onChange={(e) => setNewChapter({ ...newChapter, note: e.target.value })}
-                      placeholder="Short memory story for this chapter..."
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                    />
-
-                    {chapters.length > 0 && (
-                      <div className="space-y-2 pt-2">
-                        {chapters.map((ch, idx) => (
-                          <div key={idx} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-xs">
-                            <div>
-                              <span className="font-semibold text-amber-400">{ch.date ? `${ch.date} • ` : ''}</span>
-                              <span className="font-semibold">{ch.title}:</span>{' '}
-                              <span className="opacity-80">{ch.note}</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => removeChapter(idx)}
-                              className="text-rose-400 hover:text-rose-300"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {step === 5 && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-serif text-2xl font-bold">Photos, Videos &amp; Background</h2>
+                  <h2 className="font-serif text-2xl font-bold">Photos, Videos &amp; Visibility</h2>
                   <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                    Organize memory cards, set a photo/video page background, or style your scroll gallery.
+                    Upload up to {MAX_PHOTOS_PER_GREETING} photos or videos, choose how cards display, or set a custom photo/video background.
                   </p>
                 </div>
                 <span
@@ -2190,16 +1990,16 @@ export default function GreetingEditor() {
                       : 'border-slate-200 dark:border-white/15'
                   }`}
                 >
-                  {draft.media.length} / {MAX_PHOTOS_PER_GREETING} Memories
+                  {draft.media.length} / {MAX_PHOTOS_PER_GREETING} Items
                 </span>
               </div>
 
-              {/* Step 5 Focused Sub-Tabs */}
+              {/* Step 4 Focused Sub-Tabs */}
               <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200 dark:border-white/10 bg-black/5 dark:bg-white/[0.03] p-1">
                 {[
                   { id: 'memories', label: `Memory Cards (${draft.media.length})`, jump: 'memories' },
                   { id: 'background', label: 'Page Background', jump: 'hero' },
-                  { id: 'layout', label: 'Gallery Layout', jump: 'memories' },
+                  { id: 'layout', label: 'Visibility & Layout', jump: 'memories' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -2224,7 +2024,7 @@ export default function GreetingEditor() {
                 <div className="space-y-4 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-semibold uppercase tracking-wider text-amber-500">
-                      1. Photo Arrangement Theme
+                      1. How Memory Photos &amp; Videos Appear
                     </label>
                     {draft.media.length > 0 && (
                       <button
@@ -2243,7 +2043,7 @@ export default function GreetingEditor() {
                         key={pl.id}
                         type="button"
                         onClick={() => {
-                          patchStudioConfig({ photoLayout: pl.id });
+                          patchStudioConfig({ photoLayout: pl.id }, 4);
                           if (draft.media.length > 0) scrollPreviewTo('memories');
                         }}
                         className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
@@ -2270,7 +2070,7 @@ export default function GreetingEditor() {
                         <button
                           key={pm.id}
                           type="button"
-                          onClick={() => patchStudioConfig({ photoMotion: pm.id })}
+                          onClick={() => patchStudioConfig({ photoMotion: pm.id }, 4)}
                           className={`rounded-xl border p-2.5 text-left transition ${
                             effectiveCfg.photoMotion === pm.id
                               ? 'border-amber-400 bg-amber-400/15 text-amber-400'
@@ -2293,7 +2093,7 @@ export default function GreetingEditor() {
                         <button
                           key={sp.id}
                           type="button"
-                          onClick={() => patchStudioConfig({ photoMotionSpeed: sp.id })}
+                          onClick={() => patchStudioConfig({ photoMotionSpeed: sp.id }, 4)}
                           className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                             (effectiveCfg.photoMotionSpeed || 'normal') === sp.id
                               ? 'border-amber-400 bg-amber-400/15 text-amber-400'
@@ -2312,7 +2112,7 @@ export default function GreetingEditor() {
                 <FullPagePhotoDragStudio
                   media={draft.media}
                   effectiveCfg={effectiveCfg}
-                  patchStudioConfig={patchStudioConfig}
+                  patchStudioConfig={(patch) => patchStudioConfig(patch, 4)}
                   onUploadBackgroundMedia={handleUploadBackgroundMedia}
                   onCropBackgroundPhoto={(url) =>
                     setCropModalState({
@@ -2352,15 +2152,15 @@ export default function GreetingEditor() {
                     <Upload className="h-7 w-7 text-amber-400" />
                     <span className="mt-2 text-sm font-semibold">
                       {uploading
-                        ? 'Uploading media...'
+                        ? 'Uploading photos/videos...'
                         : draft.media.length >= MAX_PHOTOS_PER_GREETING
                         ? `Limit reached (${MAX_PHOTOS_PER_GREETING} / ${MAX_PHOTOS_PER_GREETING} items) — remove one below to replace`
-                        : `Click to upload photos or videos (${MAX_PHOTOS_PER_GREETING - draft.media.length} remaining)`}
+                        : `Click to upload photos or videos (${MAX_PHOTOS_PER_GREETING - draft.media.length} more available)`}
                     </span>
-                    <span className="mt-1 text-xs text-slate-500">JPG, PNG, WebP, MP4, MOV, WebM • Up to 25MB each</span>
+                    <span className="mt-1 text-xs text-slate-500">JPG, PNG, WebP, MP4, MOV, WebM, M4V, 3GP • Up to 25MB each</span>
                     <input
                       type="file"
-                      accept="image/*,video/*,.mp4,.mov,.webm,.m4v"
+                      accept="image/*,video/*,.mp4,.mov,.webm,.m4v,.3gp"
                       multiple
                       disabled={draft.media.length >= MAX_PHOTOS_PER_GREETING}
                       onChange={handlePhotoUpload}
@@ -2466,7 +2266,7 @@ export default function GreetingEditor() {
                             onChange={(e) => {
                               const next = [...draft.media];
                               next[idx] = { ...next[idx], caption: e.target.value };
-                              updateDraft({ media: next }, { step: 5 });
+                              updateDraft({ media: next }, { step: 4 });
                             }}
                             placeholder="Add a memory caption..."
                             className="w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs"
@@ -2491,7 +2291,7 @@ export default function GreetingEditor() {
                                     };
                                   }
                                   return { ...prev, media: next };
-                                }, { step: 5 });
+                                }, { step: 4 });
                               }}
                               className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-[11px]"
                             >
@@ -2504,7 +2304,7 @@ export default function GreetingEditor() {
                               onChange={(e) => {
                                 const next = [...draft.media];
                                 next[idx] = { ...next[idx], frameStyle: e.target.value };
-                                updateDraft({ media: next }, { step: 5 });
+                                updateDraft({ media: next }, { step: 4 });
                               }}
                               className="rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-[11px]"
                             >
@@ -2518,7 +2318,7 @@ export default function GreetingEditor() {
                             onChange={(e) => {
                               const next = [...draft.media];
                               next[idx] = { ...next[idx], stickerTag: e.target.value };
-                              updateDraft({ media: next }, { step: 5 });
+                              updateDraft({ media: next }, { step: 4 });
                             }}
                             placeholder="Photo sticker badge (e.g., Forever, Goa '24)"
                             className="w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px]"
@@ -2557,7 +2357,7 @@ export default function GreetingEditor() {
                                     media: filtered,
                                     customThemeConfigJson: JSON.stringify(nextCfg),
                                   };
-                                }, { step: 5 })
+                                }, { step: 4 })
                               }
                               className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/15"
                             >
@@ -2575,25 +2375,46 @@ export default function GreetingEditor() {
             </div>
           )}
 
-          {step === 6 && (
+          {step === 5 && (
             <div className="space-y-6">
-              <div>
-                <h2 className="font-serif text-2xl font-bold">Music & Voice Personalisation</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Import a song from your phone or laptop (select any part and extend duration like Instagram Notes), or choose a curated soundtrack.
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold">Theme Music, Voice &amp; Publish</h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                    Upload any music format, choose a theme soundtrack, and publish your shareable link.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={() => saveAndPublish(true)}
+                    className="rounded-xl border border-slate-200 dark:border-white/15 px-3.5 py-2 text-xs font-semibold hover:bg-white/10"
+                  >
+                    {draftSaved ? 'Saved ✓' : 'Save Draft'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={() => saveAndPublish(false)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-4 py-2 text-xs font-bold text-white shadow-glow"
+                  >
+                    {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                    Publish &amp; Share
+                  </button>
+                </div>
               </div>
 
               <MusicImporterClipper
                 draft={draft}
-                updateDraft={(patch) => updateDraft(patch, { step: 6 })}
+                updateDraft={(patch) => updateDraft(patch, { step: 5 })}
                 onStatusNote={setStatusNote}
                 onError={setErrorMsg}
               />
 
               <div className="space-y-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Or Choose a Curated Wishora Soundtrack
+                  Or Choose a Curated Theme Soundtrack
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {musicList.map((track) => {
@@ -2614,7 +2435,7 @@ export default function GreetingEditor() {
                             customMusicTitle: '',
                             musicStartSec: 0,
                             musicDurationSec: 0,
-                          }, { step: 6 })
+                          }, { step: 5 })
                         }
                         className={`cursor-pointer rounded-2xl border p-4 transition ${
                           selected
@@ -2655,17 +2476,17 @@ export default function GreetingEditor() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-5 space-y-4">
+              <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-4 space-y-4">
                 <div>
-                  <h3 className="text-sm font-semibold">AI Voice Narration & Personal Voice</h3>
+                  <h3 className="text-sm font-semibold">AI Voice Narration &amp; Personal Voice</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Synthesize warm narration in {draft.language} (Male or Female) or record a real voice note from your mic.
+                    Synthesize warm narration in {draft.language} (Male or Female) or record a voice note from your mic.
                   </p>
                 </div>
 
                 <VoicePresetPicker
                   draft={draft}
-                  updateDraft={(patch) => updateDraft(patch, { step: 6 })}
+                  updateDraft={(patch) => updateDraft(patch, { step: 5 })}
                   previewingVoice={previewingVoice}
                   previewLoading={previewLoading}
                   onTogglePreview={handleToggleVoicePreview}
@@ -2701,310 +2522,109 @@ export default function GreetingEditor() {
                   <audio controls src={resolveMediaUrl(draft.customVoiceUrl || draft.voiceAudioUrl)} className="w-full h-10" />
                 )}
               </div>
-            </div>
-          )}
 
-          {step === 7 && (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-serif text-2xl font-bold">Surprise Reveal, Experience Mode & Publish</h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    Choose the surprise opening ritual, security options, and share your interactive link.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={publishing}
-                    onClick={() => saveAndPublish(true)}
-                    className="rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2 text-xs font-semibold hover:bg-white/10"
-                  >
-                    {draftSaved ? 'Saved ✓' : 'Save Draft'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={publishing}
-                    onClick={() => saveAndPublish(false)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-5 py-2 text-xs font-semibold text-white shadow-glow"
-                  >
-                    {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                    Publish & Generate Share Link
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-3">
-                {[
-                  { id: 'CLASSIC', title: 'Classic Experience', desc: 'Opens directly into the styled card, music & photo gallery.' },
-                  { id: 'INTERACTIVE', title: 'Interactive Experience', desc: 'Includes surprise reveal ritual, 3D scene & secret P.S. unlock.' },
-                  { id: 'CINEMATIC', title: 'Cinematic AI Experience', desc: 'Voice narration + async FFmpeg MP4 render for download & sharing.' },
-                ].map((exp) => (
-                  <button
-                    key={exp.id}
-                    type="button"
-                    onClick={() => updateDraft({ experienceType: exp.id }, { step: 7 })}
-                    className={`rounded-2xl border p-4 text-left transition ${
-                      draft.experienceType === exp.id
-                        ? 'border-amber-400 bg-amber-400/15 shadow-glow'
-                        : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
-                    }`}
-                  >
-                    <p className="font-semibold text-sm">{exp.title}</p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{exp.desc}</p>
-                  </button>
-                ))}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                  Surprise Opening Ritual (9 Interactive Animations)
-                </label>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {REVEAL_TYPES.map((rev) => {
-                    const RevIcon = REVEAL_ICON_MAP[rev.id] || Sparkles;
-                    const active = draft.surpriseRevealType === rev.id;
-                    return (
+              {/* Publish Privacy, Slug & Active Schedule Summary */}
+              {(() => {
+                const timingSummary = computeTimingSummary(draft, new Date());
+                return (
+                  <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold">Share Link Settings &amp; Schedule Summary</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {draft.scheduledAt ? `Opens ${timingSummary.openAt.toLocaleString()}` : 'Opens immediately'}
+                          {' · '}
+                          {timingSummary.expiresAt
+                            ? `Closes ${timingSummary.expiresAt.toLocaleString()}`
+                            : 'No fixed close time'}
+                          {timingSummary.expireAfterOpenMinutes
+                            ? ` · Expires ${formatReadableDuration(timingSummary.expireAfterOpenMinutes)} after recipient opens`
+                            : ''}
+                        </p>
+                      </div>
                       <button
-                        key={rev.id}
                         type="button"
-                        onClick={() => updateDraft({ surpriseRevealType: rev.id }, { step: 7 })}
-                        className={`rounded-2xl border p-3 text-left transition ${
-                          active
-                            ? 'border-amber-400 bg-amber-400/15'
-                            : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
-                        }`}
+                        onClick={() => setStep(2)}
+                        className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-1.5 text-[11px] font-semibold text-amber-500 dark:text-amber-300 hover:bg-amber-400/20"
                       >
-                        <div className="flex items-center gap-1.5">
-                          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-amber-400'}`}>
-                            <RevIcon className="h-3.5 w-3.5" />
-                          </span>
-                          <p className="text-xs font-semibold leading-tight">{rev.label}</p>
-                        </div>
-                        <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{rev.desc}</p>
+                        Edit Open/Close Timing →
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
+                    </div>
 
-              {draft.experienceType === 'CINEMATIC' && (
-                <div className="grid gap-4 sm:grid-cols-3 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-4">
-                  <div>
-              <label className="block text-xs font-semibold mb-1">Resolution</label>
-                    <select
-                      value={draft.videoResolution}
-                      onChange={(e) => updateDraft({ videoResolution: e.target.value }, { step: 7 })}
-                      className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                    >
-                      <option value="720p">720p HD</option>
-                      <option value="1080p">1080p Full HD</option>
-                    </select>
-                  </div>
-                  <div>
-              <label className="block text-xs font-semibold mb-1">Format</label>
-                    <select
-                      value={draft.videoAspectRatio}
-                      onChange={(e) => updateDraft({ videoAspectRatio: e.target.value }, { step: 7 })}
-                      className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                    >
-                      <option value="16:9">Landscape (16:9)</option>
-                      <option value="9:16">Vertical / Story (9:16)</option>
-                    </select>
-                  </div>
-                  <div>
-              <label className="block text-xs font-semibold mb-1">Duration (sec)</label>
-                    <select
-                      value={draft.durationSeconds}
-                      onChange={(e) => updateDraft({ durationSeconds: Number(e.target.value) }, { step: 7 })}
-                      className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white"
-                    >
-                      <option value={15}>15 seconds</option>
-                      <option value={30}>30 seconds</option>
-                      <option value={45}>45 seconds</option>
-                    </select>
-                  </div>
-                </div>
-              )}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">
+                          Custom Link Name (Optional)
+                        </label>
+                        <div className="flex items-center overflow-hidden rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5">
+                          <span className="bg-black/10 dark:bg-white/10 px-2.5 py-2 text-[11px] text-slate-500 dark:text-slate-300 select-none">
+                            /g/
+                          </span>
+                          <input
+                            value={customSlug}
+                            onChange={(e) => {
+                              setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'));
+                              markStepChanged(5);
+                            }}
+                            placeholder="auto-generated if blank"
+                            className="flex-1 bg-transparent px-2.5 py-2 text-xs focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Optional Link Passcode</label>
+                        <input
+                          type="password"
+                          value={linkPassword}
+                          onChange={(e) => {
+                            setLinkPassword(e.target.value);
+                            markStepChanged(5);
+                          }}
+                          placeholder="Leave blank for open link"
+                          className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
 
-              <div className="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowStep7Advanced((v) => !v)}
-                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
-                >
-                  <div>
-                    <p className="text-xs font-bold">Optional: Custom Link URL, Password, Expiry &amp; Time-Capsule</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Customize the share slug, protect with a passcode, or schedule auto-unlock
-                    </p>
-                  </div>
-                  <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-amber-400 transition-transform ${
-                      showStep7Advanced || Boolean(customSlug || linkPassword || draft.scheduledAt || expiryPreset !== 'never') ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-                {(showStep7Advanced || Boolean(customSlug || linkPassword || draft.scheduledAt || expiryPreset !== 'never')) && (
-                  <div className="grid gap-4 sm:grid-cols-2 border-t border-slate-200 dark:border-white/10 p-4">
-                <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold mb-1">
-                    Custom Share Link Name (Optional — e.g., rahul-birthday)
-                  </label>
-                  <div className="flex items-center overflow-hidden rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5">
-                    <span className="bg-black/10 dark:bg-white/10 px-3 py-2 text-xs text-slate-500 dark:text-slate-300 select-none">
-                      {typeof window !== 'undefined' ? window.location.origin : ''}/g/
-                    </span>
-                    <input
-                      value={customSlug}
-                      onChange={(e) => {
-                        setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'));
-                        markStepChanged(7);
-                      }}
-                      placeholder="auto-generated if blank"
-                      className="flex-1 bg-transparent px-3 py-2 text-xs focus:outline-none"
-                    />
-                  </div>
-                </div>
-                <div>
-              <label className="block text-xs font-semibold mb-1">Time-Capsule / Scheduled Unlock</label>
-                  <input
-                    type="datetime-local"
-                    value={draft.scheduledAt}
-                    onChange={(e) => updateDraft({ scheduledAt: e.target.value }, { step: 7 })}
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                  />
-                  <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
-                    <button type="button" onClick={() => applyTimeCapsulePreset('midnight')} className="rounded-lg border border-white/15 px-2 py-0.5 hover:bg-white/10">Midnight Tonight</button>
-                    <button type="button" onClick={() => applyTimeCapsulePreset('month')} className="rounded-lg border border-white/15 px-2 py-0.5 hover:bg-white/10">+1 Month</button>
-                    <button type="button" onClick={() => applyTimeCapsulePreset('year')} className="rounded-lg border border-white/15 px-2 py-0.5 hover:bg-white/10">Time Capsule (+1 Yr)</button>
-                    {draft.scheduledAt && (
-                      <button type="button" onClick={() => updateDraft({ scheduledAt: '' }, { step: 7 })} className="text-rose-400 px-1">Clear</button>
+                    {videoJob && (
+                      <div className="rounded-2xl border border-indigo-400/30 bg-indigo-500/10 p-3.5">
+                        <div className="flex items-center justify-between text-xs font-semibold">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Film className="h-4 w-4 text-indigo-400" /> Video Engine: {videoJob.status} ({videoJob.progress}%)
+                          </span>
+                          <span>{videoJob.stageMessage}</span>
+                        </div>
+                        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-black/30">
+                          <div
+                            className="h-full bg-gradient-to-r from-amber-400 to-indigo-500 transition-all duration-500"
+                            style={{ width: `${videoJob.progress}%` }}
+                          />
+                        </div>
+                      </div>
                     )}
                   </div>
-                </div>
-                <div>
-              <label className="block text-xs font-semibold mb-1">Optional Link Password</label>
-                  <input
-                    type="password"
-                    value={linkPassword}
-                    onChange={(e) => {
-                      setLinkPassword(e.target.value);
-                      markStepChanged(7);
-                    }}
-                    placeholder="Leave blank for open link"
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div className="sm:col-span-2 space-y-2">
-              <label className="block text-xs font-semibold">
-                    Link Expiry (Auto-Deletes All Greeting Data &amp; Uploaded Media)
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { id: 'never', label: 'Never expires' },
-                      { id: '5m', label: '5 Minutes' },
-                      { id: '1h', label: '1 Hour' },
-                      { id: '1d', label: '1 Day' },
-                      { id: '7d', label: '7 Days' },
-                      { id: '30d', label: '30 Days' },
-                      { id: 'custom', label: 'Custom Days' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setExpiryPreset(opt.id);
-                          if (opt.id !== 'custom') setExpiresDays('');
-                          markStepChanged(7);
-                        }}
-                        className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                          expiryPreset === opt.id
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'border border-slate-200 dark:border-white/15 hover:bg-white/10'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  {expiryPreset === 'custom' && (
-                    <input
-                      type="number"
-                      min="1"
-                      max="365"
-                      value={expiresDays}
-                      onChange={(e) => {
-                        setExpiresDays(e.target.value);
-                        markStepChanged(7);
-                      }}
-                      placeholder="Enter number of days (1-365)"
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-white/5 px-3 py-2 text-xs"
-                    />
-                  )}
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {expiryPreset === '5m'
-                      ? 'Self-destructs permanently 5 minutes after publishing — recipient/sender names, message, uploaded photos, and imported music will be erased.'
-                      : expiryPreset === 'never'
-                      ? 'Link remains active permanently (or choose 5 Minutes / Days above for automatic deletion). Saved Drafts remain editable under My Greetings.'
-                      : 'Once the selected expiry time passes, the link stops working and all greeting data, uploaded photos, and imported music are permanently deleted.'}
-                  </p>
-                </div>
-              </div>
-                )}
-              </div>
-
-              {videoJob && (
-                <div className="rounded-2xl border border-indigo-400/30 bg-indigo-500/10 p-4">
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Film className="h-4 w-4 text-indigo-400" /> Video Engine: {videoJob.status} ({videoJob.progress}%)
-                    </span>
-                    <span>{videoJob.stageMessage}</span>
-                  </div>
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-black/30">
-                    <div
-                      className="h-full bg-gradient-to-r from-amber-400 to-indigo-500 transition-all duration-500"
-                      style={{ width: `${videoJob.progress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              <GreetingExperiencePlayer greeting={previewGreetingData} />
-            </div>
-          )}
-
-          {/* Step 7 Desktop Navigation Footer */}
-          {step === 7 && (
-            <div className="mt-8 hidden md:flex items-center justify-between border-t border-slate-200 dark:border-white/10 pt-5">
-              <button
-                type="button"
-                onClick={() => goToStep(6)}
-                className="rounded-xl border border-slate-200 dark:border-white/15 px-4 py-2 text-xs font-semibold"
-              >
-                Previous Step
-              </button>
+                );
+              })()}
             </div>
           )}
           </div>
 
-          {/* Sticky Pinned Left-Column Navigation Footer (Desktop Steps 1-6) */}
-          {step < 7 && (
-            <div className="hidden md:flex shrink-0 items-center justify-between gap-3 pt-2.5">
-              <button
-                type="button"
-                disabled={step === 1}
-                onClick={() => goToStep(Math.max(1, step - 1))}
-                className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/60 dark:bg-white/[0.04] px-4 py-2.5 text-xs font-semibold hover:bg-white/15 disabled:opacity-40 transition"
-              >
-                ← Previous
-              </button>
+          {/* Sticky Pinned Left-Column Navigation Footer (Desktop Steps 1-5) */}
+          <div className="hidden md:flex shrink-0 items-center justify-between gap-3 pt-2.5">
+            <button
+              type="button"
+              disabled={step === 1}
+              onClick={() => goToStep(Math.max(1, step - 1))}
+              className="rounded-xl border border-slate-200 dark:border-white/15 bg-white/60 dark:bg-white/[0.04] px-4 py-2.5 text-xs font-semibold hover:bg-white/15 disabled:opacity-40 transition"
+            >
+              ← Previous
+            </button>
 
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
-                Step {step} of 7 · {STEPS[step - 1]?.label}
-              </span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+              Step {step} of 5 · {STEPS[step - 1]?.label}
+            </span>
 
+            {step < 5 ? (
               <button
                 type="button"
                 onClick={handleContinueStep}
@@ -3013,13 +2633,22 @@ export default function GreetingEditor() {
                 <span>Next: {STEPS[step]?.shortLabel || STEPS[step]?.label}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
-            </div>
-          )}
+            ) : (
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => saveAndPublish(false)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-500 px-5 py-2.5 text-xs font-bold text-white shadow-glow hover:opacity-95 transition"
+              >
+                {publishing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                <span>Publish Link</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Fixed Live Preview Stage (Desktop Steps 1-6) */}
-        {step < 7 && (
-          <div className="hidden md:flex md:col-span-6 flex-col min-h-0 wishora-studio-col md:sticky md:top-20 gap-2.5">
+        {/* Fixed Live Preview Stage (Desktop Steps 1-5) */}
+        <div className="hidden md:flex md:col-span-6 flex-col min-h-0 wishora-studio-col md:sticky md:top-20 gap-2.5">
             <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] px-3 py-2">
               <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
                 <Eye className="h-4 w-4 text-amber-400" />
@@ -3137,11 +2766,10 @@ export default function GreetingEditor() {
               Publish & Get Shareable Link
             </button>
           </div>
-        )}
       </div>
 
       {/* Mobile Full-Screen Live Preview Modal */}
-      {isMobile && mobilePreviewOpen && step < 7 && (
+      {isMobile && mobilePreviewOpen && (
         <div
           onClick={() => setMobilePreviewOpen(false)}
           className="fixed inset-0 z-50 md:hidden flex flex-col bg-black/85 backdrop-blur-md p-3 overflow-y-auto"
@@ -3239,9 +2867,9 @@ export default function GreetingEditor() {
 
         <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400 px-0.5">
           <span className="truncate">
-            <span className="text-amber-500 dark:text-amber-300">Step {step} of 7</span> · {STEPS[step - 1]?.label}
+            <span className="text-amber-500 dark:text-amber-300">Step {step} of 5</span> · {STEPS[step - 1]?.label}
           </span>
-          {step < 7 ? (
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setMobilePreviewOpen(true)}
@@ -3249,21 +2877,22 @@ export default function GreetingEditor() {
             >
               <Eye className="h-3 w-3" /> Preview
             </button>
-          ) : (
-            <button
-              type="button"
-              disabled={publishing}
-              onClick={() => saveAndPublish(true)}
-              className="shrink-0 text-amber-500 dark:text-amber-300 underline"
-            >
-              {draftSaved ? 'Draft Saved ✓' : 'Save Draft'}
-            </button>
-          )}
+            {step === 5 && (
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => saveAndPublish(true)}
+                className="shrink-0 text-amber-500 dark:text-amber-300 underline"
+              >
+                {draftSaved ? 'Saved ✓' : 'Save Draft'}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          {/* 7 Step Bubble Buttons */}
-          <div className="flex flex-1 min-w-0 items-center gap-1 min-[380px]:gap-1.5 overflow-x-auto py-0.5 no-scrollbar">
+          {/* 5 Step Bubble Buttons */}
+          <div className="flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto py-0.5 no-scrollbar">
             {STEPS.map((s) => {
               const active = step === s.id;
               const changed = Boolean(draft.changedSteps?.[s.id]);
@@ -3297,7 +2926,7 @@ export default function GreetingEditor() {
           </div>
 
           {/* Bottom-Right Next / Publish Button */}
-          {step < 7 ? (
+          {step < 5 ? (
             <button
               type="button"
               onClick={handleContinueStep}

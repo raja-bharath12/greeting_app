@@ -28,6 +28,9 @@ public class SharedLink {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    @Column(name = "expire_after_open_minutes")
+    private Integer expireAfterOpenMinutes;
+
     @Column(nullable = false)
     private Boolean revoked = false;
 
@@ -55,6 +58,8 @@ public class SharedLink {
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public Instant getExpiresAt() { return expiresAt; }
     public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
+    public Integer getExpireAfterOpenMinutes() { return expireAfterOpenMinutes; }
+    public void setExpireAfterOpenMinutes(Integer expireAfterOpenMinutes) { this.expireAfterOpenMinutes = expireAfterOpenMinutes; }
     public Boolean getRevoked() { return revoked; }
     public void setRevoked(Boolean revoked) { this.revoked = revoked; }
     public Long getOpenCount() { return openCount; }

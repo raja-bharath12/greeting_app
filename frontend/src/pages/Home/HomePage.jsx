@@ -225,7 +225,7 @@ export default function HomePage() {
             </Link>
             {hasActiveDraft && (
               <Link
-                to={`/customize?step=${Math.min(7, Math.max(1, Number(draft.maxUnlockedStep) || 1))}`}
+                to={`/customize?step=${Math.min(5, Math.max(1, Number(draft.maxUnlockedStep) || 1))}`}
                 className="inline-flex items-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/15 px-6 py-3.5 text-sm font-semibold text-amber-200 backdrop-blur-md hover:bg-amber-400/25 transition"
               >
                 Continue Draft{draft.recipientName ? ` for ${draft.recipientName}` : ''}

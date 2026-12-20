@@ -37,14 +37,17 @@ public class StorageService {
     private static final Logger log = LoggerFactory.getLogger(StorageService.class);
     private static final Set<String> ALLOWED_MIME_TYPES = Set.of(
             "image/jpeg", "image/png", "image/webp", "image/avif", "image/gif",
-            "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave",
+            "audio/mpeg", "audio/x-mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave",
             "audio/webm", "audio/ogg", "application/ogg",
             "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/aac", "audio/x-aac",
-            "audio/flac", "audio/x-flac", "audio/3gpp", "audio/opus",
+            "audio/flac", "audio/x-flac", "audio/3gpp", "audio/3ga", "audio/opus",
+            "audio/amr", "audio/x-ms-wma", "audio/aiff", "audio/x-aiff",
+            "audio/x-caf", "audio/x-matroska", "audio/midi", "audio/x-midi",
             "video/mp4", "video/webm", "video/quicktime", "video/x-m4v", "video/ogg", "video/3gpp", "video/x-msvideo"
     );
     private static final Set<String> SAFE_FALLBACK_EXTENSIONS = Set.of(
-            ".mp3", ".m4a", ".aac", ".wav", ".ogg", ".flac", ".webm", ".opus",
+            ".mp3", ".m4a", ".mp4a", ".aac", ".wav", ".ogg", ".flac", ".webm", ".opus",
+            ".wma", ".amr", ".aiff", ".aif", ".caf", ".3ga", ".mka", ".mid", ".midi",
             ".mp4", ".mov", ".m4v", ".3gp", ".avi", ".jpg", ".jpeg", ".png", ".webp", ".gif"
     );
     private static final long MAX_BYTES = 25L * 1024 * 1024;
@@ -76,7 +79,8 @@ public class StorageService {
         if ("application/octet-stream".equals(contentType) && SAFE_FALLBACK_EXTENSIONS.contains(rawExt)) {
             contentType = inferMimeFromExtension(rawExt);
         }
-        if (!ALLOWED_MIME_TYPES.contains(contentType)) {
+        boolean genericSafeAudio = contentType.startsWith("audio/") && !contentType.contains("html") && !contentType.contains("svg");
+        if (!ALLOWED_MIME_TYPES.contains(contentType) && !genericSafeAudio) {
             throw new BadRequestException("Unsupported file type: " + contentType);
         }
 
@@ -301,13 +305,20 @@ public class StorageService {
     private String inferMimeFromExtension(String ext) {
         return switch (ext) {
             case ".mp3" -> "audio/mpeg";
-            case ".m4a" -> "audio/mp4";
+            case ".m4a", ".mp4a" -> "audio/mp4";
             case ".aac" -> "audio/aac";
             case ".wav" -> "audio/wav";
             case ".ogg" -> "audio/ogg";
             case ".flac" -> "audio/flac";
             case ".webm" -> "audio/webm";
             case ".opus" -> "audio/opus";
+            case ".wma" -> "audio/x-ms-wma";
+            case ".amr" -> "audio/amr";
+            case ".aiff", ".aif" -> "audio/aiff";
+            case ".caf" -> "audio/x-caf";
+            case ".3ga" -> "audio/3gpp";
+            case ".mka" -> "audio/x-matroska";
+            case ".mid", ".midi" -> "audio/midi";
             case ".mp4" -> "video/mp4";
             case ".mov" -> "video/quicktime";
             case ".m4v" -> "video/x-m4v";
@@ -334,7 +345,15 @@ public class StorageService {
             case "audio/flac", "audio/x-flac" -> ".flac";
             case "audio/ogg", "application/ogg" -> ".ogg";
             case "audio/webm" -> ".webm";
-            case "audio/wav", "audio/x-wav", "audio/wave" -> ".wav";
+            case "audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave" -> ".wav";
+            case "audio/opus" -> ".opus";
+            case "audio/x-ms-wma" -> ".wma";
+            case "audio/amr" -> ".amr";
+            case "audio/aiff", "audio/x-aiff" -> ".aiff";
+            case "audio/x-caf" -> ".caf";
+            case "audio/3gpp", "audio/3ga" -> ".3ga";
+            case "audio/x-matroska" -> ".mka";
+            case "audio/midi", "audio/x-midi" -> ".mid";
             case "video/mp4" -> ".mp4";
             case "video/webm" -> ".webm";
             case "video/quicktime" -> ".mov";

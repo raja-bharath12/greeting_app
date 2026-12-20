@@ -21,7 +21,7 @@ export default function Navbar() {
       draft?.customMusicUrl ||
       draft?.customThemeConfigJson
   );
-  const resumeStep = Math.min(7, Math.max(1, Number(draft?.maxUnlockedStep) || 1));
+  const resumeStep = Math.min(5, Math.max(1, Number(draft?.maxUnlockedStep) || 1));
 
   const navLinkClass = ({ isActive }) =>
     `text-sm font-medium transition-colors ${

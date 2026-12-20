@@ -394,7 +394,7 @@ export function safeParseJsonObject(jsonStr, fallback = {}) {
   }
 }
 
-export const MAX_PHOTOS_PER_GREETING = 10;
+export const MAX_PHOTOS_PER_GREETING = 25;
 
 export function getCollageGridMeta(count) {
   const n = Math.min(10, Math.max(1, Number(count) || 1));

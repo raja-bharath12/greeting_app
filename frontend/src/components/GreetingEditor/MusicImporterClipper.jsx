@@ -361,7 +361,7 @@ export default function MusicImporterClipper({
       <input
         ref={fileInputRef}
         type="file"
-        accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.webm"
+        accept="audio/*,.mp3,.m4a,.mp4a,.wav,.aac,.ogg,.opus,.flac,.webm,.wma,.amr,.aiff,.aif,.caf,.3ga,.mka,.mid,.midi"
         onChange={handleInputChange}
         className="hidden"
       />
@@ -420,10 +420,10 @@ export default function MusicImporterClipper({
         >
           <AudioLines className="mx-auto h-8 w-8 text-amber-400" />
           <p className="mt-2 text-sm font-semibold">
-            {uploading ? 'Uploading and analyzing waveform...' : 'Tap or drag & drop MP3, M4A, AAC, WAV, or OGG'}
+            {uploading ? 'Uploading and analyzing waveform...' : 'Tap or drag & drop any audio track (MP3, M4A, AAC, WAV, OGG, OPUS, FLAC, WMA, AMR, CAF, AIFF)'}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Works from phone storage, Downloads, or laptop music folders (up to 25 MB)
+            Supports phone music, voice memos, Downloads, or laptop audio folders (up to 25 MB)
           </p>
         </div>
       ) : (
