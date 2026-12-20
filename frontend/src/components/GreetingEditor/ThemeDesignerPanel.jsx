@@ -4,13 +4,13 @@ import {
 } from 'lucide-react';
 import {
   ATMOSPHERE_GLOW_OPTIONS,
-  ATMOSPHERE_MOOD_PRESETS,
   ATMOSPHERE_SPEED_OPTIONS,
   CARD_STYLE_OPTIONS,
   FONT_OPTIONS,
   INTERACTIVE_PROP_OPTIONS,
   LAYOUT_OPTIONS,
   MOTIF_OPTIONS,
+  OCCASION_RECOMMENDED_SCENES,
   PALETTE_PRESETS,
   PARALLAX_OPTIONS,
   PARTICLE_OPTIONS,
@@ -23,16 +23,48 @@ import {
   parseThemeConfig,
 } from '../../utils/themeUtils';
 
+const SCENE_PREVIEWS = {
+  snowfall: { bg: 'linear-gradient(135deg,#0f172a,#1e3a8a)', emoji: '❄️', accent: '#bae6fd' },
+  fireworks: { bg: 'linear-gradient(135deg,#09090b,#312e81)', emoji: '🎆', accent: '#fde047' },
+  'holi-gulal': { bg: 'linear-gradient(135deg,#ec4899,#facc15,#06b6d4)', emoji: '🎨', accent: '#f472b6' },
+  'christmas-tree': { bg: 'linear-gradient(135deg,#022c22,#065f46)', emoji: '🎄', accent: '#4ade80' },
+  'santa-sleigh': { bg: 'linear-gradient(135deg,#081024,#1e3a8a)', emoji: '🛷', accent: '#fde047' },
+  lanterns: { bg: 'linear-gradient(135deg,#451a03,#9a3412)', emoji: '🏮', accent: '#fdba74' },
+  'floating-lotus': { bg: 'linear-gradient(135deg,#3b0764,#9a3412)', emoji: '🪷', accent: '#fde047' },
+  confetti: { bg: 'linear-gradient(135deg,#1e1b4b,#be185d)', emoji: '🎉', accent: '#fbbf24' },
+  petals: { bg: 'linear-gradient(135deg,#4c0519,#9f1239)', emoji: '🌸', accent: '#fda4af' },
+  hearts: { bg: 'linear-gradient(135deg,#3b0712,#be123c)', emoji: '💖', accent: '#fb7185' },
+  'bokeh-orbs': { bg: 'linear-gradient(135deg,#18181b,#581c87)', emoji: '✨', accent: '#e9d5ff' },
+  rain: { bg: 'linear-gradient(135deg,#0c192c,#164e63)', emoji: '🌧️', accent: '#7dd3fc' },
+  aurora: { bg: 'linear-gradient(135deg,#042f2e,#0f766e,#312e81)', emoji: '🌌', accent: '#5eead4' },
+  'meteor-shower': { bg: 'linear-gradient(135deg,#020617,#1e1b4b)', emoji: '🌠', accent: '#93c5fd' },
+  galaxy: { bg: 'linear-gradient(135deg,#050214,#312e81,#0f172a)', emoji: '🌀', accent: '#a78bfa' },
+  constellation: { bg: 'linear-gradient(135deg,#070b24,#1e3a8a)', emoji: '⭐', accent: '#fde68a' },
+  rings: { bg: 'linear-gradient(135deg,#1c1917,#78350f)', emoji: '💫', accent: '#fbbf24' },
+  'crystal-prisms': { bg: 'linear-gradient(135deg,#0f172a,#0e7490)', emoji: '💎', accent: '#67e8f9' },
+};
+
+const SCENE_TABS = [
+  { id: 'recommended', label: 'Best Match' },
+  { id: 'all', label: 'All (18)' },
+  { id: 'festive', label: 'Festive & Lights' },
+  { id: 'nature', label: 'Snow & Rain' },
+  { id: 'romantic', label: 'Warm & Romantic' },
+  { id: 'sky', label: 'Night Sky' },
+];
+
 export default function ThemeDesignerPanel({
   baseConfigJson,
   customConfigJson,
   onChangeCustomConfig,
   onReset,
   easyMode = false,
+  occasionSlug = '',
 }) {
   const effectiveCfg = parseThemeConfig(customConfigJson || baseConfigJson);
   const [showAdvanced, setShowAdvanced] = useState(!easyMode);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [sceneTab, setSceneTab] = useState('recommended');
 
   useEffect(() => {
     setShowAdvanced(!easyMode);
@@ -163,54 +195,94 @@ export default function ThemeDesignerPanel({
         </div>
       </div>
 
-      {/* Essential 2: Card Style, Font & Quick 3D World */}
-      <div className="space-y-4 rounded-2xl border border-indigo-400/25 bg-indigo-500/5 p-4">
+      {/* Essential 2: Visual 3D Atmosphere Picker (Smart recommendations + mini previews!) */}
+      <div className="space-y-3.5 rounded-2xl border border-indigo-400/25 bg-indigo-500/5 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-500">
-            <Box className="h-3.5 w-3.5" /> 2. 3D Atmosphere &amp; Mood
+          <div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-500">
+              <Box className="h-3.5 w-3.5" /> 2. Choose Living Atmosphere Effect
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Pick a realistic moving sky/weather effect — watch it live in the preview on the right.
+            </p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {ATMOSPHERE_MOOD_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() =>
-                  patchCfg({
-                    scene3d: preset.scene3d,
-                    atmosphereSpeed: preset.atmosphereSpeed,
-                    atmosphereGlow: preset.atmosphereGlow,
-                  })
-                }
-                className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
-                  effectiveCfg.scene3d === preset.scene3d &&
-                  effectiveCfg.atmosphereSpeed === preset.atmosphereSpeed &&
-                  effectiveCfg.atmosphereGlow === preset.atmosphereGlow
-                    ? 'border-amber-400 bg-amber-400/20 text-amber-400'
-                    : 'border-slate-200 dark:border-white/15 hover:border-amber-400/40'
-                }`}
-              >
-                ✨ {preset.label}
-              </button>
-            ))}
-          </div>
+          <span className="rounded-full bg-amber-400/15 border border-amber-400/40 px-2.5 py-0.5 text-[10px] font-bold text-amber-500 dark:text-amber-300">
+            Active: {SCENE_3D_OPTIONS.find((s) => s.id === effectiveCfg.scene3d)?.label || effectiveCfg.scene3d}
+          </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {SCENE_3D_OPTIONS.map((sc) => (
+        {/* Category Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          {SCENE_TABS.map((tab) => (
             <button
-              key={sc.id}
+              key={tab.id}
               type="button"
-              onClick={() => patchCfg({ scene3d: sc.id })}
-              className={`rounded-xl border px-3 py-2 text-left transition ${
-                effectiveCfg.scene3d === sc.id
-                  ? 'border-amber-400 bg-amber-400/15 text-amber-400'
-                  : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
+              onClick={() => setSceneTab(tab.id)}
+              className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                sceneTab === tab.id
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'border border-slate-200 dark:border-white/15 hover:border-amber-400/50'
               }`}
             >
-              <div className="text-xs font-semibold">{sc.label}</div>
-              {sc.tag && <div className="mt-0.5 text-[10px] opacity-70">{sc.tag}</div>}
+              {tab.label}
             </button>
           ))}
+        </div>
+
+        {/* Visual Mini-Preview Cards */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {(() => {
+            const recIds = OCCASION_RECOMMENDED_SCENES[occasionSlug] || ['fireworks', 'snowfall', 'holi-gulal', 'lanterns', 'petals', 'aurora'];
+            const list =
+              sceneTab === 'recommended'
+                ? recIds
+                    .map((id) => SCENE_3D_OPTIONS.find((s) => s.id === id))
+                    .filter(Boolean)
+                : sceneTab === 'all'
+                ? SCENE_3D_OPTIONS
+                : SCENE_3D_OPTIONS.filter((s) => s.category === sceneTab);
+            return list.map((sc) => {
+              const visual = SCENE_PREVIEWS[sc.id] || SCENE_PREVIEWS.aurora;
+              const isActive = effectiveCfg.scene3d === sc.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => patchCfg({ scene3d: sc.id })}
+                  className={`group overflow-hidden rounded-2xl border text-left transition ${
+                    isActive
+                      ? 'border-amber-400 ring-2 ring-amber-400/45 shadow-md'
+                      : 'border-slate-200 dark:border-white/10 hover:border-amber-400/60'
+                  }`}
+                >
+                  <div
+                    className="relative flex h-12 items-center justify-between px-3 overflow-hidden"
+                    style={{ background: visual.bg }}
+                  >
+                    <span className="text-xl drop-shadow">{visual.emoji}</span>
+                    {isActive ? (
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-slate-950 shadow">
+                        <Check className="h-3 w-3" />
+                      </span>
+                    ) : (
+                      <span
+                        className="h-2.5 w-2.5 rounded-full opacity-75"
+                        style={{ background: visual.accent, boxShadow: `0 0 10px ${visual.accent}` }}
+                      />
+                    )}
+                  </div>
+                  <div className="bg-white/75 dark:bg-slate-950/60 px-2.5 py-2">
+                    <p className={`text-[11px] font-bold leading-tight truncate ${isActive ? 'text-amber-500 dark:text-amber-300' : ''}`}>
+                      {sc.label}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                      {sc.desc || sc.tag}
+                    </p>
+                  </div>
+                </button>
+              );
+            });
+          })()}
         </div>
       </div>
 

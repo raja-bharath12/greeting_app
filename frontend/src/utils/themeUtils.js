@@ -159,15 +159,16 @@ export const EMOTION_OPTIONS = [
 ];
 
 export const REVEAL_TYPES = [
-  { id: 'GIFT_BOX', label: 'Open a Gift Box', desc: 'Spring-physics ribbon pull with confetti burst' },
-  { id: 'CANDLES', label: 'Blow Out Candles', desc: 'Tap to blow out glowing candles with smoke wisps' },
-  { id: 'DIYA_LIGHT', label: 'Light Festive Diyas', desc: 'Tap 3 oil lamps to illuminate the blessing' },
-  { id: 'SCRATCH_CARD', label: 'Golden Scratch Foil', desc: 'Rub metallic foil to uncover your message' },
-  { id: 'COUNTDOWN_POP', label: '3-2-1 Fireworks Pop', desc: 'Interactive countdown burst & confetti cannon' },
-  { id: 'WAX_SEAL', label: 'Royal Wax Seal', desc: 'Crack an embossed royal wax monogram seal' },
-  { id: 'ENVELOPE', label: 'Unseal Envelope', desc: 'Tactile flap unfold & letter rise animation' },
-  { id: 'CURTAIN', label: 'Draw Velvet Curtain', desc: 'Spring-damped theatrical curtain reveal' },
-  { id: 'HEART_LOCK', label: 'Unlock Heart Lock', desc: 'Tap to spring open a glowing romantic lock' },
+  { id: 'CANDLE_LIGHT_UP', label: 'Light the Room Candles', desc: 'Tap 5 candles in darkness — each flame lights up the page, then blow!' },
+  { id: 'SUNRISE_DAWN', label: 'Interactive Sunrise', desc: 'Slide the sun upward from midnight sky to golden daylight' },
+  { id: 'BULB_GLOW', label: 'Pull Edison Bulb Cord', desc: 'Tug the swinging chain 3 times to brighten the dark room to 100%' },
+  { id: 'CANDLE_BLOW_WISH', label: 'Blow Out Wish Candles', desc: 'Blow into your mic (or tap) to bend flames & reveal your surprise' },
+  { id: 'FIREWORK_IGNITE', label: 'Ignite Sky Fireworks', desc: 'Launch 3 glowing rockets that flash & light the night sky' },
+  { id: 'DIYA_AURA', label: 'Festival Diya Glow', desc: 'Light 5 oil lamps to spread warm saffron radiance across the page' },
+  { id: 'CONSTELLATION_CONNECT', label: 'Trace Starlight', desc: 'Connect 5 twinkling stars to spark a supernova reveal' },
+  { id: 'CURTAIN_SPOTLIGHT', label: 'Velvet Spotlight Stage', desc: 'Sweep a golden spotlight across velvet curtains & draw them open' },
+  { id: 'FROST_MELT', label: 'Warm Frost Glass', desc: 'Rub icy frosted glass to melt it away and warm the greeting' },
+  { id: 'WAX_ENVELOPE_GLOW', label: 'Glowing Wax Seal', desc: 'Crack an embossed royal monogram seal radiating golden light' },
 ];
 
 export const INTERACTIVE_PROP_OPTIONS = [
@@ -192,24 +193,43 @@ export const SAFE_ZONE_OPTIONS = [
 ];
 
 export const SCENE_3D_OPTIONS = [
-  { id: 'aurora', label: 'Aurora Ribbons', tag: 'Luminous Waves' },
-  { id: 'bokeh-orbs', label: 'Velvet Bokeh Orbs', tag: 'Cinema Depth' },
-  { id: 'crystal-prisms', label: 'Crystal Gem Prisms', tag: '3D Facets' },
-  { id: 'meteor-shower', label: 'Meteor Shower', tag: 'Shooting Stars' },
-  { id: 'floating-lotus', label: 'Sacred Lotus Glow', tag: 'Festive 3D' },
-  { id: 'galaxy', label: 'Galaxy Spiral', tag: '4-Arm Nebula' },
-  { id: 'fireworks', label: '3D Fireworks', tag: 'Burst Shells' },
-  { id: 'lanterns', label: 'Sky Lanterns', tag: 'Warm Embers' },
-  { id: 'hearts', label: 'Floating Hearts', tag: 'Rose Crystals' },
-  { id: 'rings', label: 'Orbital Rings', tag: 'Golden Orbit' },
-  { id: 'petals', label: 'Swirling Petals', tag: 'Spring Breeze' },
-  { id: 'snowfall', label: 'Snow Crystals', tag: 'Winter Drift' },
-  { id: 'christmas-tree', label: 'Christmas Tree Lights', tag: 'Multicolor Glow' },
-  { id: 'santa-sleigh', label: "Santa's Sleigh & Deer", tag: 'Flying Sky Ride' },
-  { id: 'rain', label: 'Monsoon Streaks', tag: 'Rain & Mist' },
-  { id: 'confetti', label: '3D Confetti', tag: 'Tumbling Foil' },
-  { id: 'constellation', label: 'Star Constellation', tag: 'Linked Nodes' },
+  { id: 'snowfall', label: 'Real Snowfall', tag: 'Crystals & Wind', category: 'nature', desc: '3-depth rotating snow crystals & soft bokeh' },
+  { id: 'fireworks', label: 'Real Firecrackers', tag: 'Aerial Rockets', category: 'festive', desc: 'Launching shells with trails & gravity sparks' },
+  { id: 'holi-gulal', label: 'Holi Color Clouds', tag: 'Gulal Powder', category: 'festive', desc: 'Billowing vibrant pink, cyan & marigold bursts' },
+  { id: 'christmas-tree', label: 'Christmas Tree Lights', tag: 'Multicolor Glow', category: 'festive', desc: 'Glowing pine trees with blinking fairy bulbs' },
+  { id: 'santa-sleigh', label: "Santa's Sleigh & Deer", tag: 'Flying Sky Ride', category: 'festive', desc: 'Moonlit Santa & Rudolph trailing stardust' },
+  { id: 'lanterns', label: 'Sky Lanterns', tag: 'Warm Embers', category: 'festive', desc: 'Glowing paper lanterns drifting upward' },
+  { id: 'floating-lotus', label: 'Sacred Lotus Glow', tag: 'Temple Aura', category: 'festive', desc: 'Warm rising golden glow & serene embers' },
+  { id: 'confetti', label: 'Metallic Confetti', tag: 'Tumbling Foil', category: 'festive', desc: 'Flipping shiny foil strips for parties' },
+  { id: 'petals', label: 'Falling Rose Petals', tag: '3D Tumble', category: 'romantic', desc: 'Soft blossoms swaying in a gentle breeze' },
+  { id: 'hearts', label: 'Floating Hearts', tag: 'Warm Blush', category: 'romantic', desc: 'Luminous glowing hearts rising gently' },
+  { id: 'bokeh-orbs', label: 'Cinema Bokeh Lights', tag: 'Soft Depth', category: 'romantic', desc: 'Dreamy glowing out-of-focus light orbs' },
+  { id: 'rain', label: 'Monsoon Rain', tag: 'Streaks & Ripples', category: 'nature', desc: 'Angled rain drops & rippling water rings' },
+  { id: 'aurora', label: 'Northern Lights', tag: 'Aurora Waves', category: 'sky', desc: 'Shimmering polar curtains & twinkling stars' },
+  { id: 'meteor-shower', label: 'Shooting Stars', tag: 'Meteor Trails', category: 'sky', desc: 'Fast blazing meteors across night sky' },
+  { id: 'galaxy', label: 'Galaxy Spiral', tag: '4-Arm Nebula', category: 'sky', desc: 'Rotating cosmic nebula & stardust core' },
+  { id: 'constellation', label: 'Star Constellation', tag: 'Linked Nodes', category: 'sky', desc: 'Floating stars joined by glowing beams' },
+  { id: 'rings', label: 'Golden Orbit Rings', tag: 'Royal Halo', category: 'sky', desc: 'Smooth rotating rings & glowing pearls' },
+  { id: 'crystal-prisms', label: 'Crystal Gem Prisms', tag: 'Facet Shimmer', category: 'romantic', desc: 'Floating glassy diamond prisms' },
 ];
+
+export const OCCASION_RECOMMENDED_SCENES = {
+  christmas: ['snowfall', 'christmas-tree', 'santa-sleigh', 'aurora'],
+  holi: ['holi-gulal', 'confetti', 'fireworks', 'bokeh-orbs'],
+  diwali: ['fireworks', 'lanterns', 'floating-lotus', 'bokeh-orbs'],
+  'new-year': ['fireworks', 'confetti', 'meteor-shower', 'aurora'],
+  birthday: ['fireworks', 'confetti', 'bokeh-orbs', 'lanterns'],
+  anniversary: ['hearts', 'petals', 'bokeh-orbs', 'constellation'],
+  wedding: ['petals', 'rings', 'lanterns', 'bokeh-orbs'],
+  love: ['hearts', 'petals', 'meteor-shower', 'bokeh-orbs'],
+  pongal: ['floating-lotus', 'petals', 'lanterns', 'aurora'],
+  onam: ['petals', 'floating-lotus', 'lanterns', 'aurora'],
+  eid: ['lanterns', 'meteor-shower', 'constellation', 'aurora'],
+  'miss-you': ['rain', 'constellation', 'meteor-shower', 'aurora'],
+  'get-well': ['petals', 'rain', 'bokeh-orbs', 'aurora'],
+  graduation: ['fireworks', 'confetti', 'rings', 'constellation'],
+  'baby-shower': ['snowfall', 'bokeh-orbs', 'petals', 'hearts'],
+};
 
 export const ATMOSPHERE_SPEED_OPTIONS = [
   { id: 'calm', label: 'Calm Drift' },
@@ -224,13 +244,12 @@ export const ATMOSPHERE_GLOW_OPTIONS = [
 ];
 
 export const ATMOSPHERE_MOOD_PRESETS = [
-  { id: 'cinema-bokeh', label: 'Cinema Bokeh', scene3d: 'bokeh-orbs', atmosphereSpeed: 'calm', atmosphereGlow: 'studio' },
-  { id: 'royal-crystal', label: 'Royal Crystal', scene3d: 'crystal-prisms', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
-  { id: 'celestial-night', label: 'Meteor Night', scene3d: 'meteor-shower', atmosphereSpeed: 'dynamic', atmosphereGlow: 'vivid' },
-  { id: 'festive-lotus', label: 'Sacred Glow', scene3d: 'floating-lotus', atmosphereSpeed: 'calm', atmosphereGlow: 'vivid' },
-  { id: 'monsoon-cozy', label: 'Monsoon Mist', scene3d: 'rain', atmosphereSpeed: 'balanced', atmosphereGlow: 'soft' },
+  { id: 'holi-blast', label: 'Holi Gulal Clouds', scene3d: 'holi-gulal', atmosphereSpeed: 'dynamic', atmosphereGlow: 'vivid' },
+  { id: 'real-firecrackers', label: 'Real Firecrackers', scene3d: 'fireworks', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
+  { id: 'real-snowfall', label: 'Real Snowfall', scene3d: 'snowfall', atmosphereSpeed: 'balanced', atmosphereGlow: 'studio' },
   { id: 'christmas-tree-lights', label: 'Christmas Tree Lights', scene3d: 'christmas-tree', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
   { id: 'santa-sleigh-flight', label: 'Santa & Reindeer', scene3d: 'santa-sleigh', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
+  { id: 'monsoon-cozy', label: 'Monsoon Mist', scene3d: 'rain', atmosphereSpeed: 'balanced', atmosphereGlow: 'soft' },
 ];
 
 export const CARD_STYLE_OPTIONS = [
@@ -299,6 +318,10 @@ export const MOTIF_OPTIONS = [
   { id: 'sugarcane-sun', label: 'Harvest Sun & Cane' },
   { id: 'pine-ornaments', label: 'Winter Pines' },
   { id: 'holiday-wreath', label: 'Holiday Wreath' },
+  { id: 'winter-botanical', label: 'Winter Botanical Engraving' },
+  { id: 'sapphire-baubles', label: 'Sapphire Glass Baubles' },
+  { id: 'glitter-snowflake', label: 'Midnight Glitter Snowflake' },
+  { id: 'watercolor-pine', label: 'Watercolor Frost Pine' },
   { id: 'midnight-clock', label: 'Midnight Countdown' },
   { id: 'champagne-rays', label: 'Champagne Rays' },
   { id: 'heritage-frame', label: 'Heritage Hearth' },

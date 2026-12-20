@@ -4,7 +4,7 @@ import {
   Palette, Sliders, User, MessageSquare, Image as ImageIcon, Music, Sparkles,
   Wand2, RefreshCw, Languages, Upload, ArrowUp, ArrowDown, ArrowRight, Trash2, Lock, Crop, Maximize2,
   Mic, Square, Play, Check, Film, Loader2, Plus, BookOpen, Eye, RotateCcw, ShieldCheck, Volume2, X,
-  Monitor, Smartphone, ChevronDown, Gift, Flame, Layers, Timer, Mail, KeyRound
+  Monitor, Smartphone, ChevronDown, Gift, Flame, Layers, Timer, Mail, KeyRound, Sun, Lightbulb, Snowflake, Star
 } from 'lucide-react';
 import { useGreetingDraft } from '../../contexts/GreetingDraftContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -44,6 +44,16 @@ function formatRecordTime(totalSeconds) {
 }
 
 const REVEAL_ICON_MAP = {
+  CANDLE_LIGHT_UP: Flame,
+  SUNRISE_DAWN: Sun,
+  BULB_GLOW: Lightbulb,
+  CANDLE_BLOW_WISH: Flame,
+  FIREWORK_IGNITE: Sparkles,
+  DIYA_AURA: Flame,
+  CONSTELLATION_CONNECT: Star,
+  CURTAIN_SPOTLIGHT: Maximize2,
+  FROST_MELT: Snowflake,
+  WAX_ENVELOPE_GLOW: ShieldCheck,
   GIFT_BOX: Gift,
   CANDLES: Flame,
   DIYA_LIGHT: Sparkles,
@@ -1661,6 +1671,7 @@ export default function GreetingEditor() {
                 customConfigJson={draft.customThemeConfigJson}
                 onChangeCustomConfig={(json) => updateDraft({ customThemeConfigJson: json }, { step: 3 })}
                 easyMode={studioMode === 'simple'}
+                occasionSlug={draft.occasionSlug}
                 onReset={() => {
                   updateDraft({ customThemeConfigJson: '' });
                   markStepChanged(3, false);
@@ -1737,9 +1748,26 @@ export default function GreetingEditor() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                    Surprise Opening Ritual (9 Interactive Animations)
-                  </label>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-amber-500">
+                        Surprise Opening Ritual (Interactive Lighting &amp; Physics)
+                      </label>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Tap a ritual to pick it, then test how the page lights up live in the preview.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewRevealMode(true);
+                        setPreviewResetKey((k) => k + 1);
+                      }}
+                      className="rounded-full border border-amber-400/45 bg-amber-400/15 px-3 py-1 text-[11px] font-bold text-amber-500 dark:text-amber-300 hover:bg-amber-400/25"
+                    >
+                      Test Live →
+                    </button>
+                  </div>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                     {REVEAL_TYPES.map((rev) => {
                       const RevIcon = REVEAL_ICON_MAP[rev.id] || Sparkles;
@@ -1748,10 +1776,14 @@ export default function GreetingEditor() {
                         <button
                           key={rev.id}
                           type="button"
-                          onClick={() => updateDraft({ surpriseRevealType: rev.id }, { step: 3 })}
+                          onClick={() => {
+                            updateDraft({ surpriseRevealType: rev.id }, { step: 3 });
+                            setPreviewRevealMode(true);
+                            setPreviewResetKey((k) => k + 1);
+                          }}
                           className={`rounded-2xl border p-3 text-left transition ${
                             active
-                              ? 'border-amber-400 bg-amber-400/15'
+                              ? 'border-amber-400 bg-amber-400/15 ring-1 ring-amber-400/40'
                               : 'border-slate-200 dark:border-white/10 hover:border-amber-400/40'
                           }`}
                         >

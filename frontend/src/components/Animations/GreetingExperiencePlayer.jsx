@@ -705,9 +705,14 @@ export default function GreetingExperiencePlayer({
       {/* Layer 3: Foreground Smart Text Safe-Zone Stage */}
       <AnimatePresence mode="wait">
         {!revealed ? (
-          <motion.div key="surprise" exit={{ opacity: 0, scale: 0.96 }}>
+          <motion.div
+            key="surprise"
+            exit={{ opacity: 0, scale: 1.03 }}
+            transition={{ duration: 0.42 }}
+            className="absolute inset-0 z-30 flex items-center justify-center"
+          >
             <SurpriseReveal
-              revealType={greeting.surpriseRevealType || cfg.recommendedReveal || 'GIFT_BOX'}
+              revealType={greeting.surpriseRevealType || cfg.recommendedReveal || 'CANDLE_LIGHT_UP'}
               recipientName={greeting.recipientName || 'Friend'}
               senderName={greeting.senderName || 'Someone Special'}
               accent={cfg.accent}
