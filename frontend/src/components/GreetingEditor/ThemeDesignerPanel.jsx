@@ -24,6 +24,18 @@ import {
 } from '../../utils/themeUtils';
 
 const SCENE_PREVIEWS = {
+  'white-blizzard': { bg: 'linear-gradient(135deg,#cbd5e1,#f8fafc)', emoji: '🌨️', accent: '#ffffff' },
+  'grand-christmas-forest': { bg: 'linear-gradient(135deg,#022c22,#0f766e,#e2e8f0)', emoji: '🌲', accent: '#fde047' },
+  'living-flame': { bg: 'linear-gradient(135deg,#450a0a,#ea580c,#fde047)', emoji: '🔥', accent: '#fb923c' },
+  'water-flow': { bg: 'linear-gradient(135deg,#0c4a6e,#06b6d4,#bae6fd)', emoji: '🌊', accent: '#7dd3fc' },
+  'lightning-storm': { bg: 'linear-gradient(135deg,#0f172a,#334155,#38bdf8)', emoji: '⚡', accent: '#bae6fd' },
+  'golden-spark-waterfall': { bg: 'linear-gradient(135deg,#1c1917,#b45309,#fde047)', emoji: '✨', accent: '#fde047' },
+  'firefly-meadow': { bg: 'linear-gradient(135deg,#022c22,#14532d,#a3e635)', emoji: '🪲', accent: '#bef264' },
+  'underwater-bubbles': { bg: 'linear-gradient(135deg,#083344,#0891b2,#67e8f9)', emoji: '🫧', accent: '#a5f3fc' },
+  'golden-sunbeams': { bg: 'linear-gradient(135deg,#451a03,#ca8a04,#fef08a)', emoji: '☀️', accent: '#fef08a' },
+  'cherry-blossom-wind': { bg: 'linear-gradient(135deg,#831843,#f472b6,#fce7f3)', emoji: '🌺', accent: '#fbcfe8' },
+  'lava-lamp-aura': { bg: 'linear-gradient(135deg,#581c87,#ec4899,#fb923c)', emoji: '🫧', accent: '#f472b6' },
+  'autumn-leaves': { bg: 'linear-gradient(135deg,#431407,#c2410c,#f59e0b)', emoji: '🍂', accent: '#fb923c' },
   snowfall: { bg: 'linear-gradient(135deg,#0f172a,#1e3a8a)', emoji: '❄️', accent: '#bae6fd' },
   fireworks: { bg: 'linear-gradient(135deg,#09090b,#312e81)', emoji: '🎆', accent: '#fde047' },
   'holi-gulal': { bg: 'linear-gradient(135deg,#ec4899,#facc15,#06b6d4)', emoji: '🎨', accent: '#f472b6' },
@@ -46,10 +58,10 @@ const SCENE_PREVIEWS = {
 
 const SCENE_TABS = [
   { id: 'recommended', label: 'Best Match' },
-  { id: 'all', label: 'All (18)' },
-  { id: 'festive', label: 'Festive & Lights' },
-  { id: 'nature', label: 'Snow & Rain' },
-  { id: 'romantic', label: 'Warm & Romantic' },
+  { id: 'all', label: 'All (30)' },
+  { id: 'festive', label: 'Fire & Festive' },
+  { id: 'nature', label: 'Snow & Water' },
+  { id: 'romantic', label: 'Warm & Silk' },
   { id: 'sky', label: 'Night Sky' },
 ];
 

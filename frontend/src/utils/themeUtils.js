@@ -193,6 +193,18 @@ export const SAFE_ZONE_OPTIONS = [
 ];
 
 export const SCENE_3D_OPTIONS = [
+  { id: 'white-blizzard', label: 'Full White Snow', tag: 'Pure Blizzard', category: 'nature', desc: 'Dense pure-white snowstorm & snowy ground banks' },
+  { id: 'grand-christmas-forest', label: 'Christmas Forest', tag: '5 Pine Trees', category: 'festive', desc: 'Snowy forest of blinking trees, stars & gifts' },
+  { id: 'living-flame', label: 'Living Flame', tag: 'Fire & Embers', category: 'festive', desc: 'Glowing rising flames & swirling warm sparks' },
+  { id: 'water-flow', label: 'Water Flow & Waves', tag: 'Ocean Current', category: 'nature', desc: 'Undulating aqua waves, caustic rays & spray' },
+  { id: 'lightning-storm', label: 'Thunder & Lightning', tag: 'Storm Bolts', category: 'nature', desc: 'Heavy rain with forked sky lightning flashes' },
+  { id: 'golden-spark-waterfall', label: 'Spark Waterfall', tag: 'Champagne Rain', category: 'festive', desc: 'Shimmering golden curtains raining downward' },
+  { id: 'firefly-meadow', label: 'Firefly Meadow', tag: 'Glowing Night', category: 'nature', desc: 'Pulsing emerald-gold fireflies over swaying grass' },
+  { id: 'underwater-bubbles', label: 'Ocean Bubbles', tag: 'Deep Aqua', category: 'nature', desc: 'Underwater light shafts & rising soap bubbles' },
+  { id: 'golden-sunbeams', label: 'Golden Sunbeams', tag: 'Cathedral Rays', category: 'romantic', desc: 'Diagonal sunlight shafts & floating gold dust' },
+  { id: 'cherry-blossom-wind', label: 'Sakura Wind', tag: 'Pink Gust', category: 'romantic', desc: 'Sweeping gusts of blush cherry blossom petals' },
+  { id: 'lava-lamp-aura', label: 'Liquid Silk Flow', tag: 'Molten Glow', category: 'romantic', desc: 'Slow-morphing glowing liquid-glass color blobs' },
+  { id: 'autumn-leaves', label: 'Autumn Breeze', tag: 'Falling Leaves', category: 'nature', desc: 'Crimson & gold leaves tumbling in the wind' },
   { id: 'snowfall', label: 'Real Snowfall', tag: 'Crystals & Wind', category: 'nature', desc: '3-depth rotating snow crystals & soft bokeh' },
   { id: 'fireworks', label: 'Real Firecrackers', tag: 'Aerial Rockets', category: 'festive', desc: 'Launching shells with trails & gravity sparks' },
   { id: 'holi-gulal', label: 'Holi Color Clouds', tag: 'Gulal Powder', category: 'festive', desc: 'Billowing vibrant pink, cyan & marigold bursts' },
@@ -214,21 +226,21 @@ export const SCENE_3D_OPTIONS = [
 ];
 
 export const OCCASION_RECOMMENDED_SCENES = {
-  christmas: ['snowfall', 'christmas-tree', 'santa-sleigh', 'aurora'],
-  holi: ['holi-gulal', 'confetti', 'fireworks', 'bokeh-orbs'],
-  diwali: ['fireworks', 'lanterns', 'floating-lotus', 'bokeh-orbs'],
-  'new-year': ['fireworks', 'confetti', 'meteor-shower', 'aurora'],
-  birthday: ['fireworks', 'confetti', 'bokeh-orbs', 'lanterns'],
-  anniversary: ['hearts', 'petals', 'bokeh-orbs', 'constellation'],
-  wedding: ['petals', 'rings', 'lanterns', 'bokeh-orbs'],
-  love: ['hearts', 'petals', 'meteor-shower', 'bokeh-orbs'],
-  pongal: ['floating-lotus', 'petals', 'lanterns', 'aurora'],
-  onam: ['petals', 'floating-lotus', 'lanterns', 'aurora'],
-  eid: ['lanterns', 'meteor-shower', 'constellation', 'aurora'],
-  'miss-you': ['rain', 'constellation', 'meteor-shower', 'aurora'],
-  'get-well': ['petals', 'rain', 'bokeh-orbs', 'aurora'],
-  graduation: ['fireworks', 'confetti', 'rings', 'constellation'],
-  'baby-shower': ['snowfall', 'bokeh-orbs', 'petals', 'hearts'],
+  christmas: ['white-blizzard', 'grand-christmas-forest', 'christmas-tree', 'santa-sleigh', 'snowfall', 'golden-spark-waterfall'],
+  holi: ['holi-gulal', 'confetti', 'fireworks', 'lava-lamp-aura', 'water-flow'],
+  diwali: ['living-flame', 'fireworks', 'lanterns', 'golden-spark-waterfall', 'floating-lotus'],
+  'new-year': ['golden-spark-waterfall', 'fireworks', 'confetti', 'meteor-shower', 'aurora'],
+  birthday: ['golden-spark-waterfall', 'fireworks', 'confetti', 'living-flame', 'bokeh-orbs'],
+  anniversary: ['cherry-blossom-wind', 'golden-sunbeams', 'hearts', 'petals', 'firefly-meadow'],
+  wedding: ['golden-spark-waterfall', 'cherry-blossom-wind', 'petals', 'rings', 'golden-sunbeams'],
+  love: ['cherry-blossom-wind', 'hearts', 'firefly-meadow', 'petals', 'lava-lamp-aura'],
+  pongal: ['golden-sunbeams', 'living-flame', 'water-flow', 'floating-lotus', 'petals'],
+  onam: ['water-flow', 'golden-sunbeams', 'petals', 'floating-lotus', 'firefly-meadow'],
+  eid: ['lanterns', 'firefly-meadow', 'meteor-shower', 'constellation', 'aurora'],
+  'miss-you': ['lightning-storm', 'rain', 'water-flow', 'firefly-meadow', 'constellation'],
+  'get-well': ['golden-sunbeams', 'water-flow', 'cherry-blossom-wind', 'autumn-leaves', 'underwater-bubbles'],
+  graduation: ['golden-spark-waterfall', 'fireworks', 'golden-sunbeams', 'confetti', 'rings'],
+  'baby-shower': ['underwater-bubbles', 'white-blizzard', 'cherry-blossom-wind', 'bokeh-orbs', 'firefly-meadow'],
 };
 
 export const ATMOSPHERE_SPEED_OPTIONS = [
@@ -244,12 +256,12 @@ export const ATMOSPHERE_GLOW_OPTIONS = [
 ];
 
 export const ATMOSPHERE_MOOD_PRESETS = [
+  { id: 'white-blizzard', label: 'Full White Snow', scene3d: 'white-blizzard', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
+  { id: 'living-flame', label: 'Living Flame', scene3d: 'living-flame', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
+  { id: 'water-flow', label: 'Water Flow', scene3d: 'water-flow', atmosphereSpeed: 'balanced', atmosphereGlow: 'studio' },
+  { id: 'grand-christmas-forest', label: 'Christmas Forest', scene3d: 'grand-christmas-forest', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
   { id: 'holi-blast', label: 'Holi Gulal Clouds', scene3d: 'holi-gulal', atmosphereSpeed: 'dynamic', atmosphereGlow: 'vivid' },
   { id: 'real-firecrackers', label: 'Real Firecrackers', scene3d: 'fireworks', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
-  { id: 'real-snowfall', label: 'Real Snowfall', scene3d: 'snowfall', atmosphereSpeed: 'balanced', atmosphereGlow: 'studio' },
-  { id: 'christmas-tree-lights', label: 'Christmas Tree Lights', scene3d: 'christmas-tree', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
-  { id: 'santa-sleigh-flight', label: 'Santa & Reindeer', scene3d: 'santa-sleigh', atmosphereSpeed: 'balanced', atmosphereGlow: 'vivid' },
-  { id: 'monsoon-cozy', label: 'Monsoon Mist', scene3d: 'rain', atmosphereSpeed: 'balanced', atmosphereGlow: 'soft' },
 ];
 
 export const CARD_STYLE_OPTIONS = [
