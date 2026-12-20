@@ -376,6 +376,7 @@ export default function RealAtmosphereCanvas({
     let rafId = 0;
     let lastTs = performance.now();
     let elapsed = 0;
+    let isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
     const resize = () => {
       const parent = canvas.parentElement;
@@ -791,6 +792,10 @@ export default function RealAtmosphereCanvas({
       : [];
 
     const frame = (ts) => {
+      if (isHidden) {
+        rafId = 0;
+        return;
+      }
       const rawDt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
       const dt = rawDt * speed;
@@ -1813,9 +1818,26 @@ export default function RealAtmosphereCanvas({
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const handleVisibilityChange = () => {
+      isHidden = document.visibilityState === 'hidden';
+      if (isHidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        lastTs = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    if (!isHidden) {
+      rafId = requestAnimationFrame(frame);
+    }
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (ro) ro.disconnect();
       window.removeEventListener('resize', resize);
     };

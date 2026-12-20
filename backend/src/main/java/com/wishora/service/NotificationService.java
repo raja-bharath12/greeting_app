@@ -279,6 +279,29 @@ public class NotificationService {
         );
     }
 
+    public void publishMessageLinkResponse(Long ownerId, String slug, String roomTitle, Long entryId, String senderName, String emoji, String message) {
+        if (ownerId == null) {
+            return;
+        }
+        NotificationItemDto item = new NotificationItemDto(
+                "MSG-" + entryId,
+                "MESSAGE_LINK",
+                entryId,
+                null,
+                slug,
+                roomTitle,
+                "Message Link",
+                senderName,
+                emoji != null && !emoji.isBlank() ? emoji : "💬",
+                message,
+                null,
+                null,
+                false,
+                Instant.now()
+        );
+        dispatchAfterCommit(ownerId, item);
+    }
+
     private void dispatchAfterCommit(Long ownerId, NotificationItemDto payload) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

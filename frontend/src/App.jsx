@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType 
 import Navbar from './components/Navbar/Navbar';
 import Footer from './components/Footer/Footer';
 import NotificationCenter from './components/Notifications/RepliesInboxModal';
+import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { GreetingDraftProvider } from './contexts/GreetingDraftContext';
@@ -18,6 +19,8 @@ const WatchGreetingPage = lazy(() => import('./pages/WatchGreeting/WatchGreeting
 const AuthPage = lazy(() => import('./pages/Auth/AuthPage'));
 const AccountPage = lazy(() => import('./pages/Account/AccountPage'));
 const AdminPage = lazy(() => import('./pages/Admin/AdminPage'));
+const MessageLinksPage = lazy(() => import('./pages/MessageLinks/MessageLinksPage'));
+const PublicMessageWallPage = lazy(() => import('./pages/MessageLinks/PublicMessageWallPage'));
 
 function RouteLoader() {
   return (
@@ -140,34 +143,38 @@ function ScrollManager() {
 
 function AppShell() {
   const location = useLocation();
-  const isRecipientView = location.pathname.startsWith('/g/');
+  const isRecipientView = location.pathname.startsWith('/g/') || location.pathname.startsWith('/m/');
   const isAuthView = location.pathname === '/auth';
   const isCustomizeView = location.pathname === '/customize';
 
   return (
-    <div className="flex min-h-[100dvh] w-full flex-col">
-      {!isRecipientView && <Navbar />}
-      <main className="flex-1">
-        <Suspense fallback={<RouteLoader />}>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/auth" element={<AuthPage />} />
-            <Route path="/g/:slug" element={<WatchGreetingPage />} />
+    <ErrorBoundary>
+      <div className="flex min-h-[100dvh] w-full flex-col">
+        {!isRecipientView && <Navbar />}
+        <main className="flex-1">
+          <Suspense fallback={<RouteLoader />}>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/auth" element={<AuthPage />} />
+              <Route path="/g/:slug" element={<WatchGreetingPage />} />
+              <Route path="/m/:slug" element={<PublicMessageWallPage />} />
 
-            <Route path="/occasions" element={<RequireAuth><OccasionsPage /></RequireAuth>} />
-            <Route path="/themes" element={<RequireAuth><ThemesPage /></RequireAuth>} />
-            <Route path="/customize" element={<RequireAuth><CustomizePage /></RequireAuth>} />
-            <Route path="/preview" element={<RequireAuth><PreviewPage /></RequireAuth>} />
-            <Route path="/my-greetings" element={<RequireAuth><MyGreetingsPage /></RequireAuth>} />
-            <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
-            <Route path="/admin" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </main>
-      {!isRecipientView && !isAuthView && !isCustomizeView && <Footer />}
-      <NotificationCenter />
-    </div>
+              <Route path="/occasions" element={<RequireAuth><OccasionsPage /></RequireAuth>} />
+              <Route path="/themes" element={<RequireAuth><ThemesPage /></RequireAuth>} />
+              <Route path="/customize" element={<RequireAuth><CustomizePage /></RequireAuth>} />
+              <Route path="/preview" element={<RequireAuth><PreviewPage /></RequireAuth>} />
+              <Route path="/my-greetings" element={<RequireAuth><MyGreetingsPage /></RequireAuth>} />
+              <Route path="/messages" element={<RequireAuth><MessageLinksPage /></RequireAuth>} />
+              <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
+              <Route path="/admin" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </main>
+        {!isRecipientView && !isAuthView && !isCustomizeView && <Footer />}
+        <NotificationCenter />
+      </div>
+    </ErrorBoundary>
   );
 }
 

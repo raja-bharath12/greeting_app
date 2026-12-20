@@ -146,7 +146,8 @@ class AdminModerationTests {
         );
         MvcResult photoUpload = mockMvc.perform(multipart("/api/media/upload")
                         .file(photoFile)
-                        .param("folder", "photos"))
+                        .param("folder", "photos")
+                        .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode photoNode = objectMapper.readTree(photoUpload.getResponse().getContentAsString());

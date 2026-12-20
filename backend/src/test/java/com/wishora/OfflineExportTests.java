@@ -81,7 +81,11 @@ class OfflineExportTests {
         ImageIO.write(sampleImg, "png", pngOut);
 
         MockMultipartFile photoFile = new MockMultipartFile("file", "memory.png", "image/png", pngOut.toByteArray());
-        MvcResult photoUpload = mockMvc.perform(multipart("/api/media/upload").file(photoFile).param("folder", "photos"))
+        // Anonymous upload must be rejected now that endpoints require auth
+        mockMvc.perform(multipart("/api/media/upload").file(photoFile).param("folder", "photos"))
+                .andExpect(status().isUnauthorized());
+        MvcResult photoUpload = mockMvc.perform(multipart("/api/media/upload").file(photoFile).param("folder", "photos")
+                        .header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode photoJson = objectMapper.readTree(photoUpload.getResponse().getContentAsString());
@@ -89,7 +93,8 @@ class OfflineExportTests {
         String photoKey = photoJson.get("key").asText();
 
         MockMultipartFile audioFile = new MockMultipartFile("file", "bgm.wav", "audio/wav", "RIFFfakewavbytes".getBytes(StandardCharsets.UTF_8));
-        MvcResult audioUpload = mockMvc.perform(multipart("/api/media/upload").file(audioFile).param("folder", "music"))
+        MvcResult audioUpload = mockMvc.perform(multipart("/api/media/upload").file(audioFile).param("folder", "music")
+                        .header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isOk())
                 .andReturn();
         String musicUrl = objectMapper.readTree(audioUpload.getResponse().getContentAsString()).get("url").asText();

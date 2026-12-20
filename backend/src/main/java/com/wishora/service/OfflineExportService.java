@@ -114,7 +114,17 @@ public class OfflineExportService {
     // =========================================================================
     public byte[] exportInteractiveHtml(Greeting g) {
         List<GreetingMedia> mediaList = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId());
-        ThemePalette palette = parsePalette(greetingService.resolveEffectiveThemeConfig(g), g);
+        String effCfgJson = greetingService.resolveEffectiveThemeConfig(g);
+        ThemePalette palette = parsePalette(effCfgJson, g);
+        String scene3d = "aurora";
+        String motif = "";
+        try {
+            JsonNode cfgNode = effCfgJson != null && !effCfgJson.isBlank() ? objectMapper.readTree(effCfgJson) : null;
+            if (cfgNode != null && cfgNode.hasNonNull("scene3d")) scene3d = cfgNode.get("scene3d").asText("aurora");
+            if (cfgNode != null && cfgNode.hasNonNull("motif")) motif = cfgNode.get("motif").asText("");
+        } catch (Exception ignored) {
+            // Fall back to defaults
+        }
 
         List<Map<String, Object>> embeddedPhotos = new ArrayList<>();
         for (GreetingMedia m : mediaList) {
@@ -164,6 +174,8 @@ public class OfflineExportService {
         payload.put("accent", palette.accentHex);
         payload.put("secondary", palette.secondaryHex);
         payload.put("lightBg", palette.lightBg);
+        payload.put("scene3d", scene3d);
+        payload.put("motif", motif);
         payload.put("photos", embeddedPhotos);
         payload.put("chapters", parseChapters(g.getChaptersJson()));
         payload.put("stickers", parseStringList(g.getStickersJson()));
@@ -191,7 +203,17 @@ public class OfflineExportService {
     // 2. PHOTO KEEPSAKE POSTER PNG (1080 x 1350)
     // =========================================================================
     public byte[] exportPosterPng(Greeting g) throws IOException {
-        ThemePalette palette = parsePalette(greetingService.resolveEffectiveThemeConfig(g), g);
+        String effCfgJson = greetingService.resolveEffectiveThemeConfig(g);
+        ThemePalette palette = parsePalette(effCfgJson, g);
+        String scene3d = "aurora";
+        String motif = "";
+        try {
+            JsonNode cfgNode = effCfgJson != null && !effCfgJson.isBlank() ? objectMapper.readTree(effCfgJson) : null;
+            if (cfgNode != null && cfgNode.hasNonNull("scene3d")) scene3d = cfgNode.get("scene3d").asText("aurora");
+            if (cfgNode != null && cfgNode.hasNonNull("motif")) motif = cfgNode.get("motif").asText("");
+        } catch (Exception ignored) {
+            // Fall back to defaults
+        }
         List<BufferedImage> photos = loadGreetingPhotoImages(g.getId(), 1);
         BufferedImage featuredPhoto = photos.isEmpty() ? null : photos.get(0);
 
@@ -252,7 +274,17 @@ public class OfflineExportService {
     // 3. PRINTABLE MULTI-PAGE MEMORY BOOK PDF (A4 1240 x 1754)
     // =========================================================================
     public byte[] exportMemoryBookPdf(Greeting g) throws IOException {
-        ThemePalette palette = parsePalette(greetingService.resolveEffectiveThemeConfig(g), g);
+        String effCfgJson = greetingService.resolveEffectiveThemeConfig(g);
+        ThemePalette palette = parsePalette(effCfgJson, g);
+        String scene3d = "aurora";
+        String motif = "";
+        try {
+            JsonNode cfgNode = effCfgJson != null && !effCfgJson.isBlank() ? objectMapper.readTree(effCfgJson) : null;
+            if (cfgNode != null && cfgNode.hasNonNull("scene3d")) scene3d = cfgNode.get("scene3d").asText("aurora");
+            if (cfgNode != null && cfgNode.hasNonNull("motif")) motif = cfgNode.get("motif").asText("");
+        } catch (Exception ignored) {
+            // Fall back to defaults
+        }
         List<GreetingMedia> mediaRows = mediaRepository.findByGreetingIdOrderBySortOrderAsc(g.getId()).stream()
                 .filter(m -> !"AUDIO".equalsIgnoreCase(m.getMediaType()) && !"VIDEO".equalsIgnoreCase(m.getMediaType()))
                 .toList();
@@ -294,7 +326,17 @@ public class OfflineExportService {
         if (!isFfmpegAvailable()) {
             throw new FfmpegUnavailableException("FFmpeg is not installed on this server.");
         }
-        ThemePalette palette = parsePalette(greetingService.resolveEffectiveThemeConfig(g), g);
+        String effCfgJson = greetingService.resolveEffectiveThemeConfig(g);
+        ThemePalette palette = parsePalette(effCfgJson, g);
+        String scene3d = "aurora";
+        String motif = "";
+        try {
+            JsonNode cfgNode = effCfgJson != null && !effCfgJson.isBlank() ? objectMapper.readTree(effCfgJson) : null;
+            if (cfgNode != null && cfgNode.hasNonNull("scene3d")) scene3d = cfgNode.get("scene3d").asText("aurora");
+            if (cfgNode != null && cfgNode.hasNonNull("motif")) motif = cfgNode.get("motif").asText("");
+        } catch (Exception ignored) {
+            // Fall back to defaults
+        }
         boolean vertical = "9:16".equals(g.getVideoAspectRatio());
         int w = vertical ? 720 : 1280;
         int h = vertical ? 1280 : 720;
@@ -1411,6 +1453,16 @@ public class OfflineExportService {
                     (function () {
                       var data = JSON.parse(document.getElementById('wishora-data').textContent);
                       var REVEAL_ICONS = {
+                        CANDLE_LIGHT_UP: ['🕯️', 'Tap to Light Candles (0/3)'],
+                        SUNRISE_DAWN: ['🌅', 'Tap to Raise the Sun (0/3)'],
+                        BULB_GLOW: ['💡', 'Pull Bulb Cord (0/3)'],
+                        CANDLE_BLOW_WISH: ['🎂', 'Tap to Blow Out Candles'],
+                        FIREWORK_IGNITE: ['🎆', 'Ignite Sky Fireworks (0/3)'],
+                        DIYA_AURA: ['🪔', 'Light Festive Diyas (0/3)'],
+                        CONSTELLATION_CONNECT: ['⭐', 'Connect Stars (0/3)'],
+                        CURTAIN_SPOTLIGHT: ['🎭', 'Open Velvet Curtains'],
+                        FROST_MELT: ['❄️', 'Warm & Melt the Frost'],
+                        WAX_ENVELOPE_GLOW: ['📜', 'Break Golden Wax Seal'],
                         GIFT_BOX: ['🎁', 'Tap to Unwrap Gift'],
                         ENVELOPE: ['✉️', 'Tap to Open Letter'],
                         WAX_SEAL: ['📜', 'Tap to Break Wax Seal'],
@@ -1651,13 +1703,37 @@ public class OfflineExportService {
                         } catch (e) {}
                       }
 
-                      // Confetti Particle Canvas
+                      // Living Atmosphere + Confetti Canvas (paused when tab is hidden)
                       var canvas = document.getElementById('fx-canvas');
                       var ctx = canvas.getContext('2d');
                       var particles = [];
+                      var ambient = [];
+                      var sceneMode = data.scene3d || 'aurora';
+                      var isSnowFx = sceneMode === 'snowfall' || sceneMode === 'white-blizzard' || sceneMode === 'christmas-tree' || sceneMode === 'grand-christmas-forest' || sceneMode === 'santa-sleigh';
+                      var isRainFx = sceneMode === 'rain' || sceneMode === 'lightning-storm';
+                      var isHoliFx = sceneMode === 'holi-gulal';
+                      var isFlameFx = sceneMode === 'living-flame';
+                      var isWaterFx = sceneMode === 'water-flow';
+                      var holiCols = ['#ec4899', '#facc15', '#06b6d4', '#a855f7', '#22c55e'];
+                      var fxHidden = document.hidden;
+                      var fxTime = 0;
+
                       function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
                       window.addEventListener('resize', resize);
                       resize();
+
+                      var ambCount = sceneMode === 'white-blizzard' ? 120 : isSnowFx ? 75 : isRainFx ? 95 : isHoliFx ? 12 : isFlameFx ? 45 : 32;
+                      for (var ai = 0; ai < ambCount; ai++) {
+                        ambient.push({
+                          x: Math.random() * canvas.width,
+                          y: Math.random() * canvas.height,
+                          r: isHoliFx ? 40 + Math.random() * 85 : isSnowFx ? 2 + Math.random() * 5 : 2 + Math.random() * 3.5,
+                          vx: (Math.random() - 0.5) * 1.4,
+                          vy: isFlameFx ? -(1 + Math.random() * 2.4) : isRainFx ? 7 + Math.random() * 5 : 0.7 + Math.random() * 1.8,
+                          color: isHoliFx ? holiCols[ai %% holiCols.length] : isFlameFx ? (ai %% 2 === 0 ? '#fde047' : '#fb923c') : (ai %% 2 === 0 ? data.accent : '#ffffff'),
+                          alpha: isHoliFx ? 0.22 : 0.45 + Math.random() * 0.45
+                        });
+                      }
 
                       function launchBurst() {
                         var cols = [data.accent || '#fbbf24', data.secondary || '#ec4899', '#ffffff', '#38bdf8'];
@@ -1675,8 +1751,57 @@ public class OfflineExportService {
                       }
                       document.getElementById('burst-btn').onclick = launchBurst;
 
+                      document.addEventListener('visibilitychange', function () {
+                        fxHidden = document.hidden;
+                        if (!fxHidden) requestAnimationFrame(tick);
+                      });
+
                       function tick() {
+                        if (fxHidden) return;
+                        fxTime += 0.025;
                         ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                        if (isWaterFx) {
+                          for (var wi = 0; wi < 3; wi++) {
+                            ctx.fillStyle = wi === 0 ? 'rgba(14,165,233,0.16)' : wi === 1 ? 'rgba(34,211,238,0.2)' : 'rgba(186,230,253,0.24)';
+                            ctx.beginPath();
+                            ctx.moveTo(0, canvas.height);
+                            var baseY = canvas.height * (0.68 + wi * 0.09);
+                            for (var wx = 0; wx <= canvas.width; wx += 24) {
+                              ctx.lineTo(wx, baseY + Math.sin(wx * 0.008 + fxTime * (1.2 + wi * 0.4)) * 18);
+                            }
+                            ctx.lineTo(canvas.width, canvas.height);
+                            ctx.closePath();
+                            ctx.fill();
+                          }
+                        } else if (isFlameFx) {
+                          var fg = ctx.createRadialGradient(canvas.width / 2, canvas.height, 10, canvas.width / 2, canvas.height * 0.78, canvas.width * 0.55);
+                          fg.addColorStop(0, 'rgba(253,224,71,0.34)');
+                          fg.addColorStop(0.5, 'rgba(249,115,22,0.18)');
+                          fg.addColorStop(1, 'rgba(0,0,0,0)');
+                          ctx.fillStyle = fg;
+                          ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        }
+
+                        for (var j = 0; j < ambient.length; j++) {
+                          var a = ambient[j];
+                          a.x += a.vx + (isSnowFx ? Math.sin(fxTime + j) * 0.45 : 0);
+                          a.y += a.vy;
+                          if (a.y > canvas.height + 24) { a.y = -20; a.x = Math.random() * canvas.width; }
+                          if (a.y < -30) { a.y = canvas.height + 16; a.x = Math.random() * canvas.width; }
+                          if (a.x > canvas.width + 40) a.x = -20;
+                          if (a.x < -40) a.x = canvas.width + 20;
+                          ctx.globalAlpha = a.alpha;
+                          if (isRainFx) {
+                            ctx.strokeStyle = '#bae6fd';
+                            ctx.lineWidth = 1.4;
+                            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x - 4, a.y + 20); ctx.stroke();
+                          } else {
+                            ctx.fillStyle = isSnowFx ? '#ffffff' : a.color;
+                            ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill();
+                          }
+                        }
+
                         for (var i = particles.length - 1; i >= 0; i--) {
                           var pt = particles[i];
                           pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.18; pt.life--;
@@ -1700,12 +1825,39 @@ public class OfflineExportService {
                         }
                       }
 
-                      if (data.experienceType === 'CLASSIC') {
+                      var progressiveModes = {
+                        CANDLE_LIGHT_UP: 3,
+                        SUNRISE_DAWN: 3,
+                        BULB_GLOW: 3,
+                        FIREWORK_IGNITE: 3,
+                        DIYA_AURA: 3,
+                        CONSTELLATION_CONNECT: 3
+                      };
+                      var maxSteps = progressiveModes[data.surpriseRevealType] || 1;
+                      var stepNow = 0;
+
+                      if (data.surpriseRevealType === 'NONE' || (!data.surpriseRevealType && data.experienceType === 'CLASSIC')) {
                         openGreeting();
                       } else {
                         var ub = document.getElementById('unwrap-btn');
-                        ub.onclick = openGreeting;
-                        ub.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') openGreeting(); };
+                        var rs = document.getElementById('reveal-screen');
+                        if (maxSteps > 1) {
+                          rs.style.background = 'rgba(4,4,12,0.9)';
+                          rs.style.transition = 'background 400ms ease';
+                        }
+                        var handleStep = function () {
+                          stepNow++;
+                          if (stepNow < maxSteps) {
+                            var pct = stepNow / maxSteps;
+                            rs.style.background = 'radial-gradient(circle, rgba(251,191,36,' + (0.18 + pct * 0.35) + '), rgba(4,4,12,' + (0.88 - pct * 0.65) + '))';
+                            document.getElementById('reveal-label').textContent = revMeta[1].replace('0/3', stepNow + '/' + maxSteps).replace('1/3', stepNow + '/' + maxSteps);
+                            playOfflineChime();
+                          } else {
+                            openGreeting();
+                          }
+                        };
+                        ub.onclick = handleStep;
+                        ub.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') handleStep(); };
                       }
                     })();
                   </script>

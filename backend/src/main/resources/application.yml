@@ -1,5 +1,15 @@
 server:
   port: ${PORT:8080}
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
 
 spring:
   config:
@@ -18,13 +28,15 @@ spring:
       ddl-auto: update
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
   cache:
     type: ${WISHORA_CACHE_TYPE:simple}
 
 wishora:
   env: ${WISHORA_ENV:development}
   public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:5173}
+  cors:
+    allowed-origins: ${APP_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,https://greeting-app-alpha.vercel.app}
   jwt:
     secret: ${WISHORA_JWT_SECRET:wishora-dev-jwt-secret-change-in-production-min-32-chars}
     expiration-ms: 604800000
@@ -75,6 +87,10 @@ spring:
   h2:
     console:
       enabled: true
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
@@ -86,11 +102,19 @@ spring:
     activate:
       on-profile: prod
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:wishora}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:wishora}?useSSL=${MYSQL_USE_SSL:false}&allowPublicKeyRetrieval=true&serverTimezone=UTC
     driver-class-name: com.mysql.cj.jdbc.Driver
     username: ${MYSQL_USER:wishora_user}
     password: ${MYSQL_PASSWORD:wishora_secret}
+  h2:
+    console:
+      enabled: false
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

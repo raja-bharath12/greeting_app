@@ -40,6 +40,18 @@ class WishoraApiTests {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private com.wishora.repository.GreetingRepository greetingRepository;
+
+    private String demoToken() throws Exception {
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"demo@wishora.com\",\"password\":\"Wishora123!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(login.getResponse().getContentAsString()).get("token").asText();
+    }
+
     @Test
     void healthEndpointReturnsUp() throws Exception {
         mockMvc.perform(get("/api/health"))
@@ -102,7 +114,7 @@ class WishoraApiTests {
     }
 
     @Test
-    void anonymousUserCanCreatePublishWithCustomSlugEventGiftAndAcceptRsvp() throws Exception {
+    void authenticatedUserCanCreatePublishWithCustomSlugEventGiftAndAcceptRsvp() throws Exception {
         String createPayload = """
                 {
                   "occasionId": 3,
@@ -117,7 +129,15 @@ class WishoraApiTests {
                   "media": [{"mediaType":"PHOTO","mediaUrl":"https://example.com/p.jpg","caption":"Us","filterPreset":"golden-hour","frameStyle":"polaroid","stickerTag":"Forever"}]
                 }
                 """;
+        // Anonymous create must be rejected
+        mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createPayload))
+                .andExpect(status().isUnauthorized());
+
+        String token = demoToken();
         MvcResult created = mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createPayload))
                 .andExpect(status().isOk())
@@ -128,6 +148,7 @@ class WishoraApiTests {
         long greetingId = createdNode.get("id").asLong();
 
         mockMvc.perform(post("/api/greetings/" + greetingId + "/publish")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"isPublic\":true,\"customSlug\":\"meera-gala-2026\"}"))
                 .andExpect(status().isOk())
@@ -149,7 +170,15 @@ class WishoraApiTests {
 
     @Test
     void aiMessageAndDesignStudioWorkInDevelopmentMode() throws Exception {
+        // Anonymous AI endpoint must be rejected
         mockMvc.perform(post("/api/ai/generate-message")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasion\":\"Birthday\",\"recipientName\":\"Priya\"}"))
+                .andExpect(status().isUnauthorized());
+
+        String token = demoToken();
+        mockMvc.perform(post("/api/ai/generate-message")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"occasion\":\"Birthday\",\"recipientName\":\"Priya\",\"relationship\":\"Sister\",\"tone\":\"Emotional\",\"language\":\"English\"}"))
                 .andExpect(status().isOk())
@@ -157,6 +186,7 @@ class WishoraApiTests {
                 .andExpect(jsonPath("$.mode").exists());
 
         mockMvc.perform(post("/api/ai/suggest-design")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"occasion\":\"Diwali\",\"emotion\":\"smile\",\"recipientName\":\"Ananya\",\"senderName\":\"Aarav\"}"))
                 .andExpect(status().isOk())
@@ -164,16 +194,19 @@ class WishoraApiTests {
                 .andExpect(jsonPath("$.suggestedRevealType").value("DIYA_LIGHT"))
                 .andExpect(jsonPath("$.captionIdeas", hasSize(3)));
 
-        mockMvc.perform(get("/api/ai/voices"))
+        mockMvc.perform(get("/api/ai/voices")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(10)));
 
-        mockMvc.perform(get("/api/ai/voices").param("language", "Tamil"))
+        mockMvc.perform(get("/api/ai/voices").param("language", "Tamil")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[0].langCode").value("ta-IN"));
 
         mockMvc.perform(post("/api/ai/generate-voice")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"இனிய பிறந்தநாள் வாழ்த்துக்கள்!\",\"voiceId\":\"ta-IN-male\",\"language\":\"Tamil\",\"gender\":\"MALE\"}"))
                 .andExpect(status().isOk())
@@ -195,37 +228,75 @@ class WishoraApiTests {
     }
 
     @Test
-    void loginAndSmartCelebrationRemindersWork() throws Exception {
-        MvcResult login = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"demo@wishora.com\",\"password\":\"Wishora123!\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty())
-                .andExpect(jsonPath("$.user.email").value("demo@wishora.com"))
-                .andReturn();
+    void messageLinksPublicWallPrivateInboxAndRepliesWork() throws Exception {
+        mockMvc.perform(get("/api/message-links")).andExpect(status().isUnauthorized());
 
-        String token = objectMapper.readTree(login.getResponse().getContentAsString()).get("token").asText();
-
-        String upcomingDate = java.time.LocalDate.now().plusDays(2).toString();
-
-        mockMvc.perform(post("/api/reminders")
+        String token = demoToken();
+        MvcResult publicWall = mockMvc.perform(post("/api/message-links")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"personName\":\"Amma\",\"relationship\":\"Mother\",\"occasionName\":\"Birthday\",\"celebrationDate\":\"" + upcomingDate + "\",\"remindDaysBefore\":5,\"notes\":\"Order jasmine flowers\"}"))
+                        .content("{\"title\":\"Ask Raja\",\"prompt\":\"Drop a question!\",\"visibilityMode\":\"TWO_WAY_THREAD\",\"allowAnonymous\":true,\"customSlug\":\"ask-raja-test\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.personName").value("Amma"))
-                .andExpect(jsonPath("$.reminderActive").value(true));
+                .andExpect(jsonPath("$.slug").value("ask-raja-test"))
+                .andReturn();
+        long wallId = objectMapper.readTree(publicWall.getResponse().getContentAsString()).get("id").asLong();
 
-        mockMvc.perform(get("/api/reminders")
+        MvcResult entryRes = mockMvc.perform(post("/api/public/message-links/ask-raja-test/responses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"senderName\":\"Karthik\",\"anonymous\":false,\"emoji\":\"🎉\",\"message\":\"Love the app!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.senderName").value("Karthik"))
+                .andReturn();
+        long entryId = objectMapper.readTree(entryRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/message-links/entries/" + entryId + "/reply")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reply\":\"Thanks Karthik!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.creatorReply").value("Thanks Karthik!"));
+
+        mockMvc.perform(get("/api/public/message-links/ask-raja-test"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries", hasSize(1)))
+                .andExpect(jsonPath("$.entries[0].creatorReply").value("Thanks Karthik!"));
+
+        // Private inbox with passcode must never expose entries publicly
+        mockMvc.perform(post("/api/message-links")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Secret Notes\",\"visibilityMode\":\"PRIVATE_INBOX\",\"passcode\":\"vip99\",\"customSlug\":\"secret-test\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/public/message-links/secret-test"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.passwordRequired").value(true))
+                .andExpect(jsonPath("$.entries", hasSize(0)));
+
+        mockMvc.perform(post("/api/public/message-links/secret-test/responses")
+                        .header("X-Message-Passcode", "vip99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"anonymous\":true,\"message\":\"Hidden feedback\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/public/message-links/secret-test")
+                        .header("X-Message-Passcode", "vip99"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.passwordRequired").value(false))
+                .andExpect(jsonPath("$.entries", hasSize(0))); // Strictly private!
+
+        mockMvc.perform(get("/api/message-links/" + wallId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(1))));
+                .andExpect(jsonPath("$.entries", hasSize(1)));
     }
 
     @Test
     void photoUploadLimitAllowsTwentyFiveAndRejectsTwentySix() throws Exception {
+        String token = demoToken();
         String twentyFiveItems = buildMediaJson(25);
         mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"A\",\"senderName\":\"B\",\"message\":\"Hello\",\"media\":" + twentyFiveItems + "}"))
                 .andExpect(status().isOk())
@@ -233,6 +304,7 @@ class WishoraApiTests {
 
         String twentySixItems = buildMediaJson(26);
         mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"A\",\"senderName\":\"B\",\"message\":\"Hello\",\"media\":" + twentySixItems + "}"))
                 .andExpect(status().isBadRequest());
@@ -284,7 +356,15 @@ class WishoraApiTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty());
 
+        // Anonymous creation must be rejected after security hardening
+        mockMvc.perform(post("/api/greetings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"Kiran\",\"senderName\":\"Priya\",\"message\":\"Cheers!\"}"))
+                .andExpect(status().isUnauthorized());
+
+        // Legacy unowned published greetings can still be claimed by a signed-in user
         MvcResult guest = mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"occasionId\":1,\"themeId\":1,\"recipientName\":\"Kiran\",\"senderName\":\"Priya\",\"message\":\"Cheers!\"}"))
                 .andExpect(status().isOk())
@@ -292,9 +372,14 @@ class WishoraApiTests {
         long guestId = objectMapper.readTree(guest.getResponse().getContentAsString()).get("id").asLong();
 
         mockMvc.perform(post("/api/greetings/" + guestId + "/publish")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"isPublic\":true,\"customSlug\":\"guest-claim-2026\"}"))
                 .andExpect(status().isOk());
+
+        com.wishora.entity.Greeting unowned = greetingRepository.findById(guestId).orElseThrow();
+        unowned.setUser(null);
+        greetingRepository.save(unowned);
 
         mockMvc.perform(post("/api/auth/claim-guest")
                         .header("Authorization", "Bearer " + token)
@@ -439,9 +524,11 @@ class WishoraApiTests {
                 "fake-m4a-audio-bytes".getBytes()
         );
 
+        String token = demoToken();
         MvcResult uploadRes = mockMvc.perform(multipart("/api/media/upload")
                         .file(songFile)
-                        .param("folder", "music"))
+                        .param("folder", "music")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.url").value(containsString("/api/media/files/music/")))
                 .andReturn();
@@ -467,6 +554,7 @@ class WishoraApiTests {
                 """.formatted(musicUrl);
 
         MvcResult created = mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createBody))
                 .andExpect(status().isOk())
@@ -493,12 +581,14 @@ class WishoraApiTests {
                 """.formatted(musicUrl);
 
         mockMvc.perform(put("/api/greetings/" + id)
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(extendBody))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.musicDurationSec").value(60.0));
 
         mockMvc.perform(post("/api/greetings/" + id + "/publish")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"isPublic\":true,\"customSlug\":\"shyam-music-test\"}"))
                 .andExpect(status().isOk());
@@ -513,12 +603,14 @@ class WishoraApiTests {
 
     @Test
     void expiredLinkPurgesGreetingDataPhotosAndCustomMusic() throws Exception {
+        String token = demoToken();
         MockMultipartFile photoFile = new MockMultipartFile(
                 "file", "expire-photo.jpg", "image/jpeg", "photo-bytes-123".getBytes()
         );
         MvcResult photoUpload = mockMvc.perform(multipart("/api/media/upload")
                         .file(photoFile)
-                        .param("folder", "photos"))
+                        .param("folder", "photos")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode photoJson = objectMapper.readTree(photoUpload.getResponse().getContentAsString());
@@ -530,7 +622,8 @@ class WishoraApiTests {
         );
         MvcResult songUpload = mockMvc.perform(multipart("/api/media/upload")
                         .file(songFile)
-                        .param("folder", "music"))
+                        .param("folder", "music")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andReturn();
         String songUrl = objectMapper.readTree(songUpload.getResponse().getContentAsString()).get("url").asText();
@@ -558,6 +651,7 @@ class WishoraApiTests {
                 """.formatted(songUrl, photoUrl, photoKey);
 
         MvcResult created = mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createBody))
                 .andExpect(status().isOk())
@@ -565,6 +659,7 @@ class WishoraApiTests {
         long greetingId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
 
         mockMvc.perform(post("/api/greetings/" + greetingId + "/publish")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"isPublic\":true,\"customSlug\":\"expire-purge-2026\",\"expiresAt\":\"2020-01-01T00:00:00Z\"}"))
                 .andExpect(status().isOk());
@@ -576,7 +671,8 @@ class WishoraApiTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(containsString("expired")));
 
-        mockMvc.perform(get("/api/greetings/" + greetingId))
+        mockMvc.perform(get("/api/greetings/" + greetingId)
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(get(photoUrl)).andExpect(status().isNotFound());
@@ -585,6 +681,7 @@ class WishoraApiTests {
 
     @Test
     void customOccasionNamePersistsAcrossGreetingDraftAndPublicView() throws Exception {
+        String token = demoToken();
         String createBody = """
                 {
                   "occasionId": 1,
@@ -597,6 +694,7 @@ class WishoraApiTests {
                 """;
 
         MvcResult created = mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createBody))
                 .andExpect(status().isOk())
@@ -605,6 +703,7 @@ class WishoraApiTests {
         long greetingId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
 
         mockMvc.perform(post("/api/greetings/" + greetingId + "/publish")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"isPublic\":true,\"customSlug\":\"work-anniv-2026\"}"))
                 .andExpect(status().isOk())
@@ -626,6 +725,7 @@ class WishoraApiTests {
                 """;
 
         mockMvc.perform(put("/api/greetings/" + greetingId)
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateToSeededBody))
                 .andExpect(status().isOk())
@@ -712,12 +812,14 @@ class WishoraApiTests {
 
     @Test
     void videoCardUploadAndBackgroundAssetsPersistThroughPublish() throws Exception {
+        String token = demoToken();
         MockMultipartFile movFile = new MockMultipartFile(
                 "file", "memory-clip.mov", "video/quicktime", "quicktime-clip-bytes".getBytes()
         );
         MvcResult uploadRes = mockMvc.perform(multipart("/api/media/upload")
                         .file(movFile)
-                        .param("folder", "media-videos"))
+                        .param("folder", "media-videos")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.url").value(containsString("/api/media/files/media-videos/")))
                 .andReturn();
@@ -742,6 +844,7 @@ class WishoraApiTests {
                 """.formatted(videoUrl, videoUrl);
 
         mockMvc.perform(post("/api/greetings")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createBody))
                 .andExpect(status().isOk())
@@ -751,12 +854,20 @@ class WishoraApiTests {
 
     @Test
     void postOpenExpirySetsExpiresAtOnFirstOpenAndExpandedAudioUploadsWork() throws Exception {
+        String authRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"TimingTester\",\"email\":\"timing-" + System.nanoTime() + "@test.com\",\"password\":\"secret123\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = objectMapper.readTree(authRes).get("token").asText();
+
         MockMultipartFile wmaAudio = new MockMultipartFile(
                 "file", "voice-note.wma", "application/octet-stream", "fake-wma-bytes".getBytes()
         );
         mockMvc.perform(multipart("/api/media/upload")
                         .file(wmaAudio)
-                        .param("folder", "music"))
+                        .param("folder", "music")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.url").value(containsString("/api/media/files/music/")))
                 .andExpect(jsonPath("$.mimeType").value("audio/x-ms-wma"));
@@ -766,16 +877,10 @@ class WishoraApiTests {
         );
         mockMvc.perform(multipart("/api/media/upload")
                         .file(cafAudio)
-                        .param("folder", "music"))
+                        .param("folder", "music")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mimeType").value("audio/x-caf"));
-
-        String authRes = mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"TimingTester\",\"email\":\"timing-" + System.nanoTime() + "@test.com\",\"password\":\"secret123\"}"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        String token = objectMapper.readTree(authRes).get("token").asText();
 
         String created = mockMvc.perform(post("/api/greetings")
                         .header("Authorization", "Bearer " + token)

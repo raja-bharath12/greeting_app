@@ -128,6 +128,23 @@ export const wishoraApi = {
     api.post(`/api/public/greetings/${slug}/rsvp`, payload).then((r) => r.data),
 
   getNotifications: () => api.get('/api/notifications').then((r) => r.data),
+
+  listMessageLinks: () => api.get('/api/message-links').then((r) => r.data),
+  createMessageLink: (payload) => api.post('/api/message-links', payload).then((r) => r.data),
+  getMessageLinkDetail: (id) => api.get(`/api/message-links/${id}`).then((r) => r.data),
+  updateMessageLink: (id, payload) => api.put(`/api/message-links/${id}`, payload).then((r) => r.data),
+  deleteMessageLink: (id) => api.delete(`/api/message-links/${id}`).then((r) => r.data),
+  replyMessageEntry: (entryId, reply) => api.post(`/api/message-links/entries/${entryId}/reply`, { reply }).then((r) => r.data),
+  moderateMessageEntry: (entryId, payload) => api.patch(`/api/message-links/entries/${entryId}`, payload).then((r) => r.data),
+  deleteMessageEntry: (entryId) => api.delete(`/api/message-links/entries/${entryId}`).then((r) => r.data),
+  getPublicMessageLink: (slug, passcode = '') =>
+    api.get(`/api/public/message-links/${slug}`, {
+      headers: passcode ? { 'X-Message-Passcode': passcode } : {},
+    }).then((r) => r.data),
+  submitPublicMessageResponse: (slug, payload, passcode = '') =>
+    api.post(`/api/public/message-links/${slug}/responses`, payload, {
+      headers: passcode ? { 'X-Message-Passcode': passcode } : {},
+    }).then((r) => r.data),
   markNotificationsRead: (payload = null) => {
     const body =
       payload && typeof payload === 'object'

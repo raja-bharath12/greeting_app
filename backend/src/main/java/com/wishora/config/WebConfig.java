@@ -19,7 +19,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -44,11 +48,28 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
+        Set<String> origins = new LinkedHashSet<>();
+        if (properties.cors() != null && properties.cors().allowedOrigins() != null
+                && !properties.cors().allowedOrigins().isBlank()) {
+            Arrays.stream(properties.cors().allowedOrigins().split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isBlank() && !"*".equals(s))
+                    .forEach(origins::add);
+        }
+        if (properties.publicBaseUrl() != null && !properties.publicBaseUrl().isBlank()) {
+            origins.add(properties.publicBaseUrl().trim().replaceAll("/+$", ""));
+        }
+        if (origins.isEmpty()) {
+            origins.add("http://localhost:5173");
+            origins.add("https://greeting-app-alpha.vercel.app");
+        }
         registry.addMapping("/**")
-                .allowedOriginPatterns("*")
+                .allowedOriginPatterns(new ArrayList<>(origins).toArray(String[]::new))
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("*")
-                .allowCredentials(true);
+                .allowedHeaders("Authorization", "Content-Type", "Accept", "X-Greeting-Password", "X-Message-Passcode", "X-Requested-With")
+                .exposedHeaders("Content-Disposition")
+                .allowCredentials(true)
+                .maxAge(3600);
     }
 
     @Override

@@ -209,6 +209,26 @@ export default function MyGreetingsPage() {
     [greetings]
   );
 
+  const analyticsSummary = useMemo(() => {
+    const uniqueNames = new Set();
+    let totalReplies = 0;
+    let totalPublished = 0;
+    let repliedLinks = 0;
+    for (const g of greetings) {
+      if (g.status === 'PUBLISHED') totalPublished += 1;
+      const replies = Array.isArray(g.reactions) ? g.reactions.length : 0;
+      totalReplies += replies;
+      if (replies > 0) repliedLinks += 1;
+      if (Array.isArray(g.opens)) {
+        g.opens.forEach((o) => {
+          if (o?.viewerName) uniqueNames.add(String(o.viewerName).trim().toLowerCase());
+        });
+      }
+    }
+    const replyRate = totalPublished > 0 ? Math.round((repliedLinks / totalPublished) * 100) : 0;
+    return { uniqueViewers: uniqueNames.size, totalReplies, totalPublished, replyRate };
+  }, [greetings]);
+
   const openQrForGreeting = async (g) => {
     if (!g?.sharedLink?.slug) return;
     const shareUrl = `${window.location.origin}/g/${g.sharedLink.slug}`;
@@ -289,6 +309,29 @@ export default function MyGreetingsPage() {
           </Link>
         </div>
       </div>
+
+      {!loading && greetings.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            { label: 'Published Links', value: analyticsSummary.totalPublished },
+            { label: 'Total Opens', value: totalOpens },
+            { label: 'Unique Viewers', value: analyticsSummary.uniqueViewers },
+            { label: 'Replies (Rate)', value: `${analyticsSummary.totalReplies} (${analyticsSummary.replyRate}%)` },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-white/[0.03] px-4 py-3"
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {stat.label}
+              </p>
+              <p className="mt-1 font-serif text-xl sm:text-2xl font-bold text-amber-500 dark:text-amber-300">
+                {stat.value}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {!loading && greetings.length > 0 && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-white/[0.03] p-3 sm:p-4">

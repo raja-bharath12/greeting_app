@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record WishoraProperties(
         String env,
         String publicBaseUrl,
+        Cors cors,
         Jwt jwt,
         Storage storage,
         Redis redis,
@@ -15,6 +16,7 @@ public record WishoraProperties(
         Video video,
         Admin admin
 ) {
+    public record Cors(String allowedOrigins) {}
     public record Jwt(String secret, long expirationMs) {}
     public record Storage(boolean s3Enabled, String s3Bucket, String awsRegion, String cloudfrontDomain, String localDir) {}
     public record Redis(boolean enabled, String host, int port, String queueKey) {}
